@@ -341,8 +341,14 @@ body {
   color: #111827;
 }
 
-.marketplaces-table tbody tr:hover td:not(.cell-platform):not(.cell-margin) {
-  background: #e9ecef;
+.marketplaces-table tbody td.cell-margin {
+  background: #f2f2f2 !important;
+  border-color: #e5e7eb !important;
+  font-weight: 700;
+}
+
+.marketplaces-table tbody tr:hover td:not(.cell-platform) {
+  background: #e9ecef !important;
 }
 
 .marketplaces-table tbody td.cell-platform {
