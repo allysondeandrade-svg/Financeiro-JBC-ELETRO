@@ -78,6 +78,31 @@ function getMarginColorClass(margemDecimal) {
   return "margin-blue";
 }
 
+// Pop-up de conclusao de tarefa
+function showPopup(title, message, isError = false) {
+  const overlay = document.getElementById("app-popup-overlay");
+  const iconEl = document.getElementById("popup-icon");
+  const titleEl = document.getElementById("popup-title");
+  const msgEl = document.getElementById("popup-message");
+  if (!overlay) return;
+
+  iconEl.textContent = isError ? "!" : "✓";
+  iconEl.classList.toggle("error", isError);
+  titleEl.textContent = title;
+  msgEl.textContent = message;
+  overlay.hidden = false;
+}
+
+document.getElementById("popup-close-btn").addEventListener("click", () => {
+  document.getElementById("app-popup-overlay").hidden = true;
+});
+
+document.getElementById("app-popup-overlay").addEventListener("click", e => {
+  if (e.target.id === "app-popup-overlay") {
+    e.target.hidden = true;
+  }
+});
+
 // Formatadores BR
 function formatBRL(value, showDashIfZero = false) {
   if (showDashIfZero && (!value || Math.abs(value) < 0.005)) return "-";
@@ -587,6 +612,10 @@ document.getElementById("btn-process").addEventListener("click", () => {
     `[OK] Processados ${processed.length} pedidos | SKUs encontrados: ${skuMatched} | Duplicados (X): ${dupCount}.`
   );
   switchTab("dashboard");
+  showPopup(
+    "Processamento concluído!",
+    `${processed.length} pedidos processados (${skuMatched} SKUs encontrados, ${dupCount} duplicados marcados com X).`
+  );
 });
 
 // =========================================================
@@ -669,6 +698,7 @@ document.getElementById("btn-export-summary").addEventListener("click", () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "MARKETPLACES");
   XLSX.writeFile(wb, "Resumo_Marketplaces_JBC_ELETRO.xlsx");
+  showPopup("Exportação concluída!", "Resumo MARKETPLACES exportado em .xlsx.");
 });
 
 document.getElementById("btn-export-orders").addEventListener("click", () => {
@@ -691,6 +721,7 @@ document.getElementById("btn-export-orders").addEventListener("click", () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Pedidos");
   XLSX.writeFile(wb, "Pedidos_Processados_JBC_ELETRO.xlsx");
+  showPopup("Exportação concluída!", `${state.processedOrders.length} pedidos exportados em .xlsx.`);
 });
 
 // =========================================================
@@ -827,6 +858,7 @@ document.getElementById("form-add-user").addEventListener("submit", e => {
     state.users.push(name);
     saveToLocalStorage();
     refreshUI();
+    showPopup("Usuário criado!", `O usuário "${name}" foi adicionado com sucesso.`);
   }
   input.value = "";
 });
@@ -861,6 +893,7 @@ document.getElementById("form-add-platform").addEventListener("submit", e => {
   saveToLocalStorage();
   refreshUI();
   nameInput.value = "";
+  showPopup("Plataforma criada!", `A plataforma "${name}" foi vinculada a ${userSelect.value}.`);
 });
 
 document.getElementById("platforms-config-tbody").addEventListener("change", e => {
@@ -921,9 +954,11 @@ document.getElementById("btn-sync-push").addEventListener("click", async () => {
     if (!data.ok) throw new Error(data.error || "Falha ao salvar");
     statusEl.textContent = `Salvo com sucesso na planilha (${data.saved} plataformas gravadas nas colunas A e B)!`;
     statusEl.classList.add("ok");
+    showPopup("Salvo na Planilha Google!", `${data.saved} plataformas e seus usuários responsáveis foram gravados nas colunas A e B.`);
   } catch (err) {
     statusEl.textContent = `Erro ao salvar na planilha: ${err.message}`;
     statusEl.classList.remove("ok");
+    showPopup("Erro ao salvar", err.message, true);
   }
 });
 
@@ -962,12 +997,15 @@ document.getElementById("btn-sync-pull").addEventListener("click", async () => {
       refreshUI();
       statusEl.textContent = `Carregado da planilha (${state.platforms.length} plataformas)!`;
       statusEl.classList.add("ok");
+      showPopup("Carregado da Planilha Google!", `${state.platforms.length} plataformas sincronizadas com sucesso.`);
     } else {
       statusEl.textContent = "A aba Plataformas_Usuarios na planilha está vazia.";
+      showPopup("Aba vazia", "A aba Plataformas_Usuarios na planilha ainda não tem dados.", true);
     }
   } catch (err) {
     statusEl.textContent = `Erro ao carregar da planilha: ${err.message}`;
     statusEl.classList.remove("ok");
+    showPopup("Erro ao carregar", err.message, true);
   }
 });
 
