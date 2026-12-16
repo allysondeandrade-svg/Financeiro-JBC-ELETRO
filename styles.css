@@ -1272,6 +1272,32 @@ body {
   transform: scale(1.15);
 }
 
+/* Alerta e destaque para SKU nao encontrado */
+.btn-warn {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #f59e0b;
+}
+
+.btn-warn:hover {
+  background: #fde68a;
+}
+
+.sku-missing-count {
+  color: #b45309;
+  font-weight: 800;
+}
+
+.row-missing-sku {
+  background: #fffbeb !important;
+}
+
+.sku-missing-tag {
+  color: #b45309;
+  font-weight: 700;
+}
+
+
 
 
 

@@ -845,6 +845,11 @@ document.getElementById("btn-process").addEventListener("click", async () => {
   switchTab("dashboard");
 });
 
+function isMissingSku(order) {
+  const p = String((order && order.produto) || "").trim().toLowerCase();
+  return !p || p === "(sku não encontrado)" || p === "sku não encontrado" || p === "#n/d" || p === "#n/a";
+}
+
 // =========================================================
 // RENDERIZACAO DE PEDIDOS E FILTROS
 // =========================================================
@@ -853,10 +858,22 @@ function renderOrdersTable() {
   const search = document.getElementById("filter-search").value.trim().toLowerCase();
   const mkt = document.getElementById("filter-marketplace").value;
   const onlyDup = document.getElementById("filter-duplicates").checked;
+  const onlyMissingSku = document.getElementById("filter-missing-sku").checked;
+
+  const missingTotal = state.processedOrders.filter(isMissingSku).length;
+  const badgeOrders = document.getElementById("orders-missing-sku-count");
+  if (badgeOrders) badgeOrders.textContent = missingTotal;
+  const btnJump = document.getElementById("btn-jump-missing-sku");
+  const countJump = document.getElementById("missing-sku-count");
+  if (btnJump && countJump) {
+    countJump.textContent = missingTotal;
+    btnJump.hidden = missingTotal === 0;
+  }
 
   const filtered = state.processedOrders.filter(o => {
     if (mkt && o.marketplace !== mkt) return false;
     if (onlyDup && o.duplicado !== "X") return false;
+    if (onlyMissingSku && !isMissingSku(o)) return false;
     if (search) {
       const hay = `${o.pedido} ${o.produto} ${o.entrega} ${o.marketplace}`.toLowerCase();
       if (!hay.includes(search)) return false;
@@ -872,11 +889,11 @@ function renderOrdersTable() {
   tbody.innerHTML = filtered
     .map(
       o => `
-      <tr class="${o.duplicado === "X" ? "row-dup" : ""}">
+      <tr class="${o.duplicado === "X" ? "row-dup" : (isMissingSku(o) ? "row-missing-sku" : "")}">
         <td style="text-align:center"><span class="dup-x">${o.duplicado}</span></td>
         <td>${o.marketplace}</td>
         <td style="text-align:center">${o.unid}</td>
-        <td>${o.produto}</td>
+        <td class="${isMissingSku(o) ? "sku-missing-tag" : ""}">${o.produto || "(SKU não encontrado)"}</td>
         <td>${formatBRL(o.preco)}</td>
         <td>${formatBRL(o.recebido)}</td>
         <td>${formatBRL(o.custoUnit)}</td>
@@ -1300,6 +1317,16 @@ document.getElementById("btn-clear-data").addEventListener("click", () => {
 document.getElementById("filter-search").addEventListener("input", renderOrdersTable);
 document.getElementById("filter-marketplace").addEventListener("change", renderOrdersTable);
 document.getElementById("filter-duplicates").addEventListener("change", renderOrdersTable);
+document.getElementById("filter-missing-sku").addEventListener("change", renderOrdersTable);
+
+document.getElementById("btn-jump-missing-sku").addEventListener("click", () => {
+  document.getElementById("filter-missing-sku").checked = true;
+  document.getElementById("filter-duplicates").checked = false;
+  document.getElementById("filter-marketplace").value = "";
+  document.getElementById("filter-search").value = "";
+  switchTab("orders");
+  renderOrdersTable();
+});
 
 // =========================================================
 // BARRA DE CARREGAMENTO / SALVAMENTO NO CANTO INFERIOR DIREITO
@@ -1393,6 +1420,7 @@ function openPlatformDetail(platformName) {
   document.getElementById("detail-filter-delivery").value = "";
   document.getElementById("detail-filter-loss").checked = false;
   document.getElementById("detail-filter-dup").checked = false;
+  document.getElementById("detail-filter-missing-sku").checked = false;
 
   // Mostra a secao de detalhes sem destacar nenhuma aba fixa
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -1579,11 +1607,13 @@ function renderDetailOrdersTable(allOrders) {
   const delivery = document.getElementById("detail-filter-delivery").value;
   const onlyLoss = document.getElementById("detail-filter-loss").checked;
   const onlyDup = document.getElementById("detail-filter-dup").checked;
+  const onlyMissingSku = document.getElementById("detail-filter-missing-sku").checked;
 
   let list = allOrders.filter(o => {
     if (delivery && (o.entrega || "(Sem entrega)") !== delivery) return false;
     if (onlyLoss && !(o.lucroBruto < 0 || o.lucroLiq < 0)) return false;
     if (onlyDup && o.duplicado !== "X") return false;
+    if (onlyMissingSku && !isMissingSku(o)) return false;
     if (search) {
       const hay = `${o.pedido} ${o.produto} ${o.situacao || ""} ${o.entrega || ""}`.toLowerCase();
       if (!hay.includes(search)) return false;
@@ -1645,7 +1675,7 @@ function renderDetailOrdersTable(allOrders) {
           return `<td></td>`;
       }
     }).join("");
-    return `<tr class="${o.duplicado === "X" ? "row-dup" : ""}" data-order-idx="${globalIdx}">${cells}</tr>`;
+    return `<tr class="${o.duplicado === "X" ? "row-dup" : (isMissingSku(o) ? "row-missing-sku" : "")}" data-order-idx="${globalIdx}">${cells}</tr>`;
   }).join("");
 }
 
@@ -1693,7 +1723,7 @@ document.getElementById("btn-detail-reset-cols").addEventListener("click", () =>
 });
 
 // Filtros da pagina de detalhes
-["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup"].forEach(id => {
+["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku"].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener(el.type === "text" ? "input" : "change", () => {
     renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
