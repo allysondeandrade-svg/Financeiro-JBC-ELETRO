@@ -1734,7 +1734,7 @@ async function loadOrdersFromGoogleSheet(silent = false) {
 document.getElementById("btn-sync-orders-sheet").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
 document.getElementById("btn-detail-sync").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
 document.getElementById("btn-detail-clear-platform").addEventListener("click", async () => {
-  const plat = state.selectedPlatform;
+  const plat = state.activePlatform;
   if (!plat) return;
   if (!state.gasUrl) {
     showPopup("Aviso", "URL do Apps Script não configurada.", true);
@@ -2912,6 +2912,33 @@ function renderAuditLogs() {
 document.getElementById("btn-reload-logs")?.addEventListener("click", () => loadAuditLogs(false));
 document.getElementById("search-logs")?.addEventListener("input", renderAuditLogs);
 document.querySelector('[data-tab="logs"]')?.addEventListener("click", () => loadAuditLogs(true));
+
+document.getElementById("btn-replay-logs")?.addEventListener("click", async () => {
+  if (!state.gasUrl) {
+    showPopup("Aviso", "URL do Apps Script não configurada.", true);
+    return;
+  }
+  const ok = confirm(`Deseja reaplicar todas as alterações registradas na aba "R" referentes ao mês "${state.activeMonth}"?\n\nCada pedido encontrado na aba "${state.activeMonth}" receberá novamente o Dado Posterior em ordem cronológica.`);
+  if (!ok) return;
+
+  setSaveToast("saving", `Reaplicando alterações da aba R em ${state.activeMonth}...`, 40);
+  try {
+    const res = await fetch(state.gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "replayLogs",
+        sheet: state.activeMonth || "Dez26"
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao reaplicar alterações");
+    setSaveToast("saved", `${data.applied || 0} alteração(ões) reaplicada(s) em ${state.activeMonth}!`, 100);
+    await loadOrdersFromGoogleSheet(true);
+  } catch (err) {
+    setSaveToast("error", `Erro ao reaplicar alterações: ${err.message}`, 100);
+  }
+});
 
 document.getElementById("btn-export-logs-txt")?.addEventListener("click", () => {
   if (!auditLogs.length) {

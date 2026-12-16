@@ -623,6 +623,13 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    if (payload.action === "replayLogs") {
+      const result = replayLogsToSheet_(payload);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     const items = Array.isArray(payload.items) ? payload.items : [];
     const sheet = getOrCreatePlatformsSheet_();
     const lastRow = sheet.getLastRow();
@@ -740,4 +747,96 @@ function getLogsData_() {
     }
   }
   return { ok: true, logs: logs };
+}
+
+function replayLogsToSheet_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheetName = payload.sheet || DEFAULT_ORDERS_SHEET;
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      return { ok: false, error: "Aba '" + sheetName + "' não encontrada na planilha." };
+    }
+
+    const logSheet = getOrCreateLogSheet_();
+    const logLastRow = logSheet.getLastRow();
+    if (logLastRow < 2) {
+      return { ok: true, applied: 0, message: "Nenhum registro encontrado na aba R." };
+    }
+
+    const values = sheet.getDataRange().getValues();
+    const headerInfo = findOrdersHeaderRow_(values);
+    if (!headerInfo) {
+      return { ok: false, error: "Cabeçalho não encontrado na aba " + sheetName };
+    }
+
+    const h = headerInfo.headers;
+    const idxPed = h.indexOf("pedido");
+    if (idxPed === -1) {
+      return { ok: false, error: "Coluna 'Pedido' não encontrada na aba " + sheetName };
+    }
+
+    // Mapeia pedido -> indice de linha (1-based)
+    const pedidoToRow = {};
+    for (var r = headerInfo.rowIndex + 1; r < values.length; r++) {
+      var ped = String(values[r][idxPed] || "").trim();
+      if (ped && !pedidoToRow[ped]) {
+        pedidoToRow[ped] = r + 1;
+      }
+    }
+
+    const labelToHeader = {
+      "marketplace": "marketplace",
+      "quantidade": "unid",
+      "unid": "unid",
+      "sku": "produto",
+      "produto": "produto",
+      "preço": "preco",
+      "preco": "preco",
+      "recebido": "recebido",
+      "p": "p",
+      "pedido": "pedido",
+      "situação": "situacao",
+      "situacao": "situacao",
+      "entrega": "entrega"
+    };
+
+    const logVals = logSheet.getRange(2, 1, logLastRow - 1, 9).getDisplayValues();
+    var applied = 0;
+
+    for (var i = 0; i < logVals.length; i++) {
+      var rowLog = logVals[i];
+      var logMes = String(rowLog[2] || "").trim();
+      if (logMes && logMes.toLowerCase() !== sheetName.toLowerCase()) continue;
+
+      var logPed = String(rowLog[4] || "").trim();
+      var logCol = String(rowLog[5] || "").trim().toLowerCase();
+      var logPost = String(rowLog[7] || "").trim();
+
+      var targetRow = pedidoToRow[logPed];
+      var headerKey = labelToHeader[logCol];
+      if (!targetRow || !headerKey) continue;
+
+      var colIdx = h.indexOf(headerKey);
+      if (colIdx === -1) continue;
+
+      var parsedVal = logPost === "(vazio)" ? "" : logPost;
+      if (headerKey === "preco" || headerKey === "recebido" || headerKey === "unid") {
+        var num = Number(String(logPost).replace(/[^\d.,-]/g, "").replace(/\./g, "").replace(",", "."));
+        if (!isNaN(num)) parsedVal = num;
+      } else if (headerKey === "p") {
+        parsedVal = logPost.toUpperCase() === "PAGO" || logPost.toUpperCase() === "TRUE";
+      }
+
+      sheet.getRange(targetRow, colIdx + 1).setValue(parsedVal);
+      applied++;
+    }
+
+    SpreadsheetApp.flush();
+    return { ok: true, sheet: sheetName, applied: applied };
+  } finally {
+    lock.releaseLock();
+  }
 }
