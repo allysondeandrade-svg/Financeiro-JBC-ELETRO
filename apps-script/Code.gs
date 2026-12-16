@@ -283,20 +283,59 @@ function updateOrderInSheet_(payload) {
       entrega: "entrega"
     };
 
+    const fieldLabels = {
+      marketplace: "Marketplace",
+      unid: "Quantidade",
+      produto: "SKU",
+      preco: "Preço",
+      recebido: "Recebido",
+      p: "P",
+      pedido: "Pedido",
+      situacao: "Situação",
+      entrega: "Entrega"
+    };
+
+    const idxMkt = h.indexOf("marketplace");
+    const mktVal = idxMkt !== -1 ? String(values[targetRow - 1][idxMkt] || "").trim() : "";
+    const pedVal = idxPed !== -1 ? String(values[targetRow - 1][idxPed] || "").trim() : String(payload.pedido || "").trim();
+
     const changes = payload.changes || {};
     var updatedFields = 0;
+    const logEntries = [];
 
     Object.keys(changes).forEach(function (field) {
       var headerKey = fieldToHeader[field];
       if (!headerKey) return;
       var colIdx = h.indexOf(headerKey);
       if (colIdx === -1) return;
-      sheet.getRange(targetRow, colIdx + 1).setValue(changes[field]);
+
+      var oldRaw = values[targetRow - 1][colIdx];
+      var newRaw = changes[field];
+      sheet.getRange(targetRow, colIdx + 1).setValue(newRaw);
       updatedFields++;
+
+      var oldStr = formatLogVal_(field, oldRaw);
+      var newStr = formatLogVal_(field, newRaw);
+      if (oldStr !== newStr) {
+        var colLabel = fieldLabels[field] || field;
+        logEntries.push({
+          sheet: sheetName,
+          plataforma: mktVal || "(Sem plataforma)",
+          pedido: pedVal || "(Sem pedido)",
+          coluna: colLabel,
+          anterior: oldStr,
+          posterior: newStr,
+          anotacao: "[" + (mktVal || "Plataforma") + "] Pedido " + (pedVal || "-") + " | " + colLabel + " alterado de \"" + oldStr + "\" para \"" + newStr + "\""
+        });
+      }
     });
 
+    if (logEntries.length > 0) {
+      appendAuditLogs_(logEntries);
+    }
+
     SpreadsheetApp.flush();
-    return { ok: true, rowIndex: targetRow, updatedFields: updatedFields };
+    return { ok: true, rowIndex: targetRow, updatedFields: updatedFields, logged: logEntries.length };
   } finally {
     lock.releaseLock();
   }
@@ -512,6 +551,13 @@ function doGet(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    if (action === "getLogs") {
+      const result = getLogsData_();
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     if (action === "getOrders") {
       const sheetName = (e && e.parameter && e.parameter.sheet) ? e.parameter.sheet : DEFAULT_ORDERS_SHEET;
       const pdvMonth = (e && e.parameter && e.parameter.pdvMonth) ? e.parameter.pdvMonth : 12;
@@ -607,4 +653,91 @@ function doPost(e) {
       .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+// =========================================================
+// REGISTRO DE ALTERACOES (ABA "R")
+// =========================================================
+const LOG_SHEET_NAME = "R";
+
+function getOrCreateLogSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(LOG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(LOG_SHEET_NAME);
+    sheet.getRange(1, 1, 1, 9).setValues([[
+      "ID", "Data/Hora", "Mês", "Plataforma", "Pedido", "Coluna", "Dado Anterior", "Dado Posterior", "Anotação"
+    ]]);
+    sheet.getRange(1, 1, 1, 9).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, 9).setValues([[
+      "ID", "Data/Hora", "Mês", "Plataforma", "Pedido", "Coluna", "Dado Anterior", "Dado Posterior", "Anotação"
+    ]]);
+    sheet.getRange(1, 1, 1, 9).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function formatLogVal_(field, val) {
+  if (val === null || val === undefined || val === "") return "(vazio)";
+  if (field === "preco" || field === "recebido") {
+    var num = typeof val === "number" ? val : Number(String(val).replace(/[^\d.,-]/g, "").replace(",", "."));
+    if (!isNaN(num)) {
+      return "R$ " + num.toFixed(2).replace(".", ",");
+    }
+  }
+  if (field === "p") {
+    if (val === true || String(val).toUpperCase() === "TRUE" || String(val).toUpperCase() === "PAGO") return "PAGO";
+    return "NÃO PAGO";
+  }
+  return String(val).trim();
+}
+
+function appendAuditLogs_(entries) {
+  if (!entries || !entries.length) return;
+  const sheet = getOrCreateLogSheet_();
+  const nowStr = Utilities.formatDate(new Date(), "America/Sao_Paulo", "dd/MM/yyyy HH:mm:ss");
+  const rows = entries.map(function (e) {
+    var randId = "R-" + Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase();
+    return [
+      randId,
+      nowStr,
+      e.sheet || "",
+      e.plataforma || "",
+      e.pedido || "",
+      e.coluna || "",
+      e.anterior || "",
+      e.posterior || "",
+      e.anotacao || ""
+    ];
+  });
+  const startRow = sheet.getLastRow() + 1;
+  sheet.getRange(startRow, 1, rows.length, 9).setValues(rows);
+}
+
+function getLogsData_() {
+  const sheet = getOrCreateLogSheet_();
+  const lastRow = sheet.getLastRow();
+  const logs = [];
+  if (lastRow >= 2) {
+    const vals = sheet.getRange(2, 1, lastRow - 1, 9).getDisplayValues();
+    for (var i = vals.length - 1; i >= 0; i--) {
+      var r = vals[i];
+      if (!r[0] && !r[8]) continue;
+      logs.push({
+        id: r[0],
+        dataHora: r[1],
+        mes: r[2],
+        plataforma: r[3],
+        pedido: r[4],
+        coluna: r[5],
+        anterior: r[6],
+        posterior: r[7],
+        anotacao: r[8]
+      });
+    }
+  }
+  return { ok: true, logs: logs };
 }

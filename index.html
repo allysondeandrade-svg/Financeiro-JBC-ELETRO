@@ -49,6 +49,7 @@
         <button class="tab-btn" data-tab="compare">Comparar Meses</button>
         <button class="tab-btn" data-tab="import">Importar Planilhas</button>
         <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
+        <button class="tab-btn" data-tab="logs">Registros</button>
         <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
       </nav>
     </div>
@@ -527,6 +528,43 @@
               </tr>
             </thead>
             <tbody id="detail-orders-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA REGISTROS (HISTORICO DE ALTERACOES - ABA "R" DA PLANILHA) -->
+    <section id="tab-logs" class="tab-panel">
+      <div class="toolbar">
+        <div class="filters">
+          <input id="search-logs" class="input" type="search" placeholder="Buscar por ID, pedido, plataforma, coluna ou anotação..." />
+          <span class="muted" id="logs-count-label">0 registros</span>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-reload-logs" class="btn btn-secondary" type="button">Atualizar Registros</button>
+          <button id="btn-export-logs-txt" class="btn btn-primary" type="button">Baixar Bloco de Notas (.txt)</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Data/Hora</th>
+                <th>Mês</th>
+                <th>Plataforma</th>
+                <th>Pedido</th>
+                <th>Coluna</th>
+                <th>Dado Anterior</th>
+                <th>Dado Posterior</th>
+                <th>Anotação</th>
+              </tr>
+            </thead>
+            <tbody id="logs-tbody">
+              <tr><td colspan="9" class="empty-cell">Clique em "Atualizar Registros" para carregar o histórico da aba R.</td></tr>
+            </tbody>
           </table>
         </div>
       </div>

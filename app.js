@@ -2856,6 +2856,79 @@ async function ensureSkuListLoaded() {
 }
 
 // =========================================================
+// ABA REGISTROS (HISTORICO DE ALTERACOES - ABA "R")
+// =========================================================
+let auditLogs = [];
+
+async function loadAuditLogs(silent = false) {
+  if (!state.gasUrl) return;
+  if (!silent) setSaveToast("saving", "Carregando registros da aba R...", 40);
+  try {
+    const res = await fetch(`${state.gasUrl}?action=getLogs`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao carregar registros");
+    auditLogs = data.logs || [];
+    renderAuditLogs();
+    if (!silent) setSaveToast("saved", `${auditLogs.length} registro(s) carregado(s) da aba R!`);
+  } catch (err) {
+    if (!silent) setSaveToast("error", `Erro ao carregar registros: ${err.message}`);
+  }
+}
+
+function renderAuditLogs() {
+  const tbody = document.getElementById("logs-tbody");
+  const label = document.getElementById("logs-count-label");
+  if (!tbody) return;
+  const q = (document.getElementById("search-logs")?.value || "").trim().toLowerCase();
+
+  const filtered = auditLogs.filter(l => {
+    if (!q) return true;
+    return [l.id, l.dataHora, l.mes, l.plataforma, l.pedido, l.coluna, l.anterior, l.posterior, l.anotacao]
+      .some(v => String(v || "").toLowerCase().includes(q));
+  });
+
+  if (label) label.textContent = `${filtered.length} registro(s)`;
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Nenhum registro de alteração encontrado na aba R.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(l => `
+    <tr>
+      <td><code>${l.id}</code></td>
+      <td style="white-space:nowrap">${l.dataHora}</td>
+      <td>${l.mes}</td>
+      <td>${l.plataforma}</td>
+      <td><code>${l.pedido}</code></td>
+      <td><strong>${l.coluna}</strong></td>
+      <td class="muted">${l.anterior}</td>
+      <td><strong>${l.posterior}</strong></td>
+      <td style="text-align:left">${l.anotacao}</td>
+    </tr>
+  `).join("");
+}
+
+document.getElementById("btn-reload-logs")?.addEventListener("click", () => loadAuditLogs(false));
+document.getElementById("search-logs")?.addEventListener("input", renderAuditLogs);
+document.querySelector('[data-tab="logs"]')?.addEventListener("click", () => loadAuditLogs(true));
+
+document.getElementById("btn-export-logs-txt")?.addEventListener("click", () => {
+  if (!auditLogs.length) {
+    showPopup("Aviso", "Nenhum registro carregado para exportar.", true);
+    return;
+  }
+  const lines = auditLogs.map(l => `${l.dataHora} | ${l.id} | Mês: ${l.mes} | ${l.anotacao}`);
+  const blob = new Blob([lines.join("\r\n")], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `Registros_JBC_ELETRO_${new Date().toISOString().slice(0, 10)}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
 const savedTheme = localStorage.getItem("jbc_theme_color");
