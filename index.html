@@ -27,6 +27,7 @@
       <label class="month-picker-wrap" title="Selecionar aba do mês na planilha">
         <span>Mês:</span>
         <select id="select-active-month" class="month-select">
+          <option value="Dez26">Dez26</option>
           <option value="Jan">Jan</option>
           <option value="Fev">Fev</option>
           <option value="Mar">Mar</option>
@@ -260,36 +261,36 @@
 
       <div class="import-grid">
         <div class="upload-card">
-          <div class="step-tag">1. Planilha Base (Custos)</div>
-          <h2>JBC_ELETRO_2027.xlsx</h2>
-          <p>Carrega a tabela de custos (<code>SKU → Custo</code> nas colunas S:T) e pedidos já existentes para checagem de duplicidade.</p>
+          <div class="step-tag">1. Oquesobra</div>
+          <h2>ExportacaoDeVendasOquesobra</h2>
+          <p>Busca o <strong>SKU PRODUTO</strong> (<code>PROCV</code> por <em>CÓD. DO PEDIDO</em>), a <em>LOJA</em> e, quando aplicável, o valor líquido recebido.</p>
           <label class="file-drop">
-            <input type="file" id="file-base" accept=".xlsx,.xls,.csv" />
-            <span>Selecionar Planilha Base (.xlsx)</span>
+            <input type="file" id="file-sales" accept=".csv,.xlsx,.xls" />
+            <span>Selecionar Oquesobra (.csv / .xlsx)</span>
           </label>
-          <div class="upload-status" id="status-base">Nenhum arquivo carregado</div>
+          <div class="upload-status" id="status-sales">Nenhum arquivo carregado</div>
         </div>
 
         <div class="upload-card">
-          <div class="step-tag">2. Planilha Income (Shopee)</div>
-          <h2>Income / Aba Renda (.xlsx)</h2>
-          <p>Filtra apenas linhas <strong>Sku</strong> e extrai por cabeçalho: <em>ID do pedido</em>, <em>Preço do produto</em>, <em>Quantia total lançada (R$)</em> e <em>Nome da Transportadora</em>.</p>
+          <div class="step-tag">2. Vendas Plataforma</div>
+          <h2>Shopee JBC, Shopee Jeremias, etc.</h2>
+          <p>Selecione uma ou várias planilhas de vendas das plataformas. Identifica a plataforma pelo nome do arquivo e cruza com o <strong>Oquesobra</strong>.</p>
           <label class="file-drop">
-            <input type="file" id="file-income" accept=".xlsx,.xls,.csv" />
-            <span>Selecionar Planilha Income (.xlsx)</span>
+            <input type="file" id="file-income" accept=".xlsx,.xls,.csv" multiple />
+            <span>Selecionar Vendas Plataforma (.xlsx / .csv)</span>
           </label>
           <div class="upload-status" id="status-income">Nenhum arquivo carregado</div>
         </div>
 
         <div class="upload-card">
-          <div class="step-tag">3. Planilha de Pedidos (PROCV SKU)</div>
-          <h2>Relatório de Vendas (.csv / .xlsx)</h2>
-          <p>Cruza <em>CÓD. DO PEDIDO</em> para trazer <em>SKU PRODUTO</em> e <em>LOJA</em> (Marketplace) automaticamente.</p>
+          <div class="step-tag">3. Devolução</div>
+          <h2>Planilha de Devoluções</h2>
+          <p>Carregue as planilhas de devolução para cruzar com os pedidos e abater/marcar os estornos.</p>
           <label class="file-drop">
-            <input type="file" id="file-sales" accept=".csv,.xlsx,.xls" />
-            <span>Selecionar Planilha de Vendas (.csv / .xlsx)</span>
+            <input type="file" id="file-returns" accept=".xlsx,.xls,.csv" multiple />
+            <span>Selecionar Devoluções (.xlsx / .csv)</span>
           </label>
-          <div class="upload-status" id="status-sales">Nenhum arquivo carregado</div>
+          <div class="upload-status" id="status-returns">Nenhum arquivo carregado</div>
         </div>
       </div>
 

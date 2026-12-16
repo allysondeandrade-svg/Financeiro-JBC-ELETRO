@@ -298,16 +298,17 @@ function updateOrderInSheet_(payload) {
  * - ?action=getOrders&sheet=Jan -> retorna pedidos e custos da aba mensal
  * - padrão -> retorna Plataformas_Usuarios (Coluna A e Coluna B)
  */
-const MONTH_SHEETS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+const MONTH_SHEETS = ["Dez26", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 function getMonthsSummary_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const results = [];
 
-  MONTH_SHEETS.forEach(function (mName, idx) {
+  MONTH_SHEETS.forEach(function (mName) {
     const sheet = ss.getSheetByName(mName);
     if (!sheet) return;
-    const data = getOrdersData_(mName, idx + 1);
+    const monthNum = mName === "Dez26" ? 12 : (["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"].indexOf(mName) + 1);
+    const data = getOrdersData_(mName, monthNum || 12);
     if (!data.ok) return;
 
     var fat = 0, rec = 0, lucroB = 0, com = 0, lucroL = 0, qtd = 0;
@@ -322,7 +323,7 @@ function getMonthsSummary_() {
 
     results.push({
       month: mName,
-      monthNum: idx + 1,
+      monthNum: monthNum || 12,
       qtd: qtd,
       faturamento: +fat.toFixed(2),
       recebido: +rec.toFixed(2),

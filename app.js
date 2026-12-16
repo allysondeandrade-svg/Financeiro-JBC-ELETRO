@@ -68,6 +68,7 @@ const DEFAULT_DETAIL_COLUMNS = [
 ];
 
 const MONTH_MAP = {
+  Dez26: 12,
   Jan: 1, Fev: 2, Mar: 3, Abr: 4, Mai: 5, Jun: 6,
   Jul: 7, Ago: 8, Set: 9, Out: 10, Nov: 11, Dez: 12
 };
@@ -444,100 +445,32 @@ function colIndexByHeader(headers, candidates) {
   return -1;
 }
 
-// 1. Planilha Base (Custos S:T + Pedidos existentes)
-document.getElementById("file-base").addEventListener("change", async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const statusEl = document.getElementById("status-base");
-  try {
-    const wb = await readWorkbook(file);
-    const sheetName = wb.SheetNames.includes("Jan") ? "Jan" : wb.SheetNames[0];
-    const ws = wb.Sheets[sheetName];
-    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-
-    state.costMap = {};
-    state.existingOrders = new Set();
-
-    // Extrai custos das colunas S (18) e T (19) ou por cabecalho SKU/Custo
-    for (let r = 0; r < rows.length; r++) {
-      const sku = String(rows[r][18] || "").trim();
-      const cost = parseNumber(rows[r][19]);
-      if (sku && cost > 0) {
-        state.costMap[sku.toLowerCase()] = cost;
-      }
-    }
-
-    // Extrai pedidos existentes por cabecalho "Pedido"
-    const headerInfo = findHeaderRow(rows, ["pedido", "preco", "recebido"]);
-    if (headerInfo) {
-      const idxPedido = colIndexByHeader(headerInfo.headers, ["pedido"]);
-      for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
-        const pid = cleanOrderId(rows[r][idxPedido]);
-        if (pid) state.existingOrders.add(pid);
-      }
-    }
-
-    const skuCount = Object.keys(state.costMap).length;
-    statusEl.textContent = `Carregado: ${skuCount} SKUs com custo e ${state.existingOrders.size} pedidos existentes.`;
+// 1. Devolucao (preparado para regras especificas de devolucao)
+const fileReturnsEl = document.getElementById("file-returns");
+if (fileReturnsEl) {
+  fileReturnsEl.addEventListener("change", async e => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const statusEl = document.getElementById("status-returns");
+    statusEl.textContent = `${files.length} arquivo(s) de devolução pronto(s): ${files.map(f => f.name).join(", ")}`;
     statusEl.classList.add("ok");
-    appendLog(`[Base] ${file.name} carregada (${skuCount} SKUs, ${state.existingOrders.size} pedidos na base).`);
-  } catch (err) {
-    statusEl.textContent = `Erro ao ler arquivo: ${err.message}`;
-  }
-});
+    appendLog(`[Devolução] ${files.length} arquivo(s) carregado(s) na fila.`);
+  });
+}
 
-// 2. Planilha Income (Shopee / aba Renda)
+// 2. Vendas Plataforma (aceita multiplos arquivos: Shopee JBC, Shopee Jeremias, etc.)
 document.getElementById("file-income").addEventListener("change", async e => {
-  const file = e.target.files[0];
-  if (!file) return;
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
   const statusEl = document.getElementById("status-income");
-  try {
-    const wb = await readWorkbook(file);
-    const sheetName = wb.SheetNames.find(n => normalizeHeader(n).includes("renda")) || wb.SheetNames[0];
-    const ws = wb.Sheets[sheetName];
-    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-
-    const headerInfo = findHeaderRow(rows, ["ver", "iddopedido"]);
-    if (!headerInfo) {
-      throw new Error("Cabeçalhos 'Ver' e 'ID do pedido' não encontrados na aba Renda.");
-    }
-
-    const h = headerInfo.headers;
-    const idxVer = colIndexByHeader(h, ["ver"]);
-    const idxPedido = colIndexByHeader(h, ["iddopedido"]);
-    const idxPreco = colIndexByHeader(h, ["precodoproduto"]);
-    const idxRecebido = colIndexByHeader(h, ["quantiatotallancada"]);
-    const idxEntrega = colIndexByHeader(h, ["nomedatransportadora"]);
-    const idxQtd = colIndexByHeader(h, ["quantidade", "qtd"]);
-
-    const parsed = [];
-    for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
-      const row = rows[r];
-      const ver = String(row[idxVer] || "").trim().toLowerCase();
-      if (ver !== "sku") continue; // Regra: apenas linhas Sku
-
-      const pedido = cleanOrderId(row[idxPedido]);
-      if (!pedido) continue;
-
-      parsed.push({
-        pedido,
-        preco: parseNumber(row[idxPreco]),
-        recebido: parseNumber(row[idxRecebido]),
-        entrega: String(row[idxEntrega] || "").trim(),
-        unid: idxQtd !== -1 && parseNumber(row[idxQtd]) > 0 ? parseNumber(row[idxQtd]) : 1
-      });
-    }
-
-    state.incomeRows = parsed;
-    statusEl.textContent = `Carregado: ${parsed.length} linhas de SKU encontradas na aba "${sheetName}".`;
-    statusEl.classList.add("ok");
-    appendLog(`[Income] ${file.name} carregada (${parsed.length} pedidos do tipo Sku).`);
-  } catch (err) {
-    statusEl.textContent = `Erro ao ler Income: ${err.message}`;
-  }
+  await handleBulkFiles(files);
+  const totalIncome = state.incomeRows.length;
+  statusEl.textContent = `Carregado: ${files.length} arquivo(s) (${totalIncome} linhas de SKU).`;
+  statusEl.classList.add("ok");
+  e.target.value = "";
 });
 
-// 3. Planilha de Vendas CSV/XLSX (PROCV SKU PRODUTO)
+// 3. Oquesobra (ExportacaoDeVendasOquesobra — PROCV SKU PRODUTO + LIQ MKT P.)
 document.getElementById("file-sales").addEventListener("change", async e => {
   const file = e.target.files[0];
   if (!file) return;
@@ -556,6 +489,7 @@ document.getElementById("file-sales").addEventListener("change", async e => {
     const idxCod = colIndexByHeader(h, ["coddopedido"]);
     const idxSku = colIndexByHeader(h, ["skuproduto"]);
     const idxLoja = colIndexByHeader(h, ["loja"]);
+    const idxLiq = colIndexByHeader(h, ["liqmktp"]);
 
     state.salesMap = {};
     let count = 0;
@@ -564,16 +498,17 @@ document.getElementById("file-sales").addEventListener("change", async e => {
       if (!cod) continue;
       state.salesMap[cod] = {
         sku: String(rows[r][idxSku] || "").trim(),
-        loja: idxLoja !== -1 ? String(rows[r][idxLoja] || "").trim() : "Shopee JBC"
+        loja: idxLoja !== -1 ? String(rows[r][idxLoja] || "").trim() : "Shopee JBC",
+        liqMkt: idxLiq !== -1 ? parseNumber(rows[r][idxLiq]) : 0
       };
       count++;
     }
 
-    statusEl.textContent = `Carregado: ${count} pedidos indexados para PROCV de SKU.`;
+    statusEl.textContent = `Oquesobra carregado: ${count} pedidos indexados para PROCV.`;
     statusEl.classList.add("ok");
-    appendLog(`[Vendas] ${file.name} carregada (${count} pedidos para PROCV).`);
+    appendLog(`[Oquesobra] ${file.name} carregada (${count} pedidos para PROCV).`);
   } catch (err) {
-    statusEl.textContent = `Erro ao ler Vendas: ${err.message}`;
+    statusEl.textContent = `Erro ao ler Oquesobra: ${err.message}`;
   }
 });
 
