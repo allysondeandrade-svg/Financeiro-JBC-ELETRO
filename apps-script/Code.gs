@@ -48,7 +48,87 @@ function findOrdersHeaderRow_(values) {
   return null;
 }
 
-function getOrdersData_(sheetName) {
+function parseBrDateMonth_(val) {
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return val.getMonth() + 1;
+  }
+  var s = String(val || "").trim();
+  // Formato dd/MM/yyyy ou dd/MM/yyyy HH:mm
+  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return Number(m[2]);
+  return 0;
+}
+
+function getPdvOrdersForFacebook_(ss, targetMonth) {
+  const sheet = ss.getSheetByName("PDV");
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  const values = sheet.getDataRange().getValues();
+  const h = values[0].map(normalizeHeader_);
+  const col = function (name) {
+    for (var i = 0; i < h.length; i++) {
+      if (h[i] === name || h[i].indexOf(name) !== -1) return i;
+    }
+    return -1;
+  };
+
+  const idxData = col("datahora");
+  const idxLocal = col("local");
+  const idxVend = col("vendedor");
+  const idxQtd = col("qtd");
+  const idxSku = col("sku");
+  const idxTotal = col("precototal");
+  const idxProd = col("produto");
+  const idxCom = col("comissao");
+  const idxLucro = col("lucro");
+  const idxId = col("idvenda");
+
+  const monthToFilter = Number(targetMonth) || 12; // Dezembro por padrao conforme solicitado
+  const pdvOrders = [];
+
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var rowMonth = idxData !== -1 ? parseBrDateMonth_(row[idxData]) : 0;
+    if (rowMonth !== monthToFilter) continue;
+
+    var qtd = idxQtd !== -1 ? (Number(row[idxQtd]) || 1) : 1;
+    var sku = idxSku !== -1 ? String(row[idxSku] || "").trim() : "";
+    var prod = idxProd !== -1 ? String(row[idxProd] || "").trim() : "";
+    var produtoFinal = sku || prod;
+    var precoTotal = idxTotal !== -1 ? (Number(row[idxTotal]) || 0) : 0;
+    var comissao = idxCom !== -1 ? (Number(row[idxCom]) || 0) : 0;
+    var lucro = idxLucro !== -1 ? (Number(row[idxLucro]) || 0) : 0;
+    var local = idxLocal !== -1 ? String(row[idxLocal] || "").trim() : "";
+    var vendedor = idxVend !== -1 ? String(row[idxVend] || "").trim() : "";
+    var idVenda = idxId !== -1 ? String(row[idxId] || "").trim() : "";
+
+    if (!produtoFinal && !precoTotal && !idVenda) continue;
+
+    pdvOrders.push({
+      sourceSheet: "PDV",
+      rowIndex: r + 1,
+      duplicado: "",
+      marketplace: "Facebook",
+      unid: qtd,
+      produto: produtoFinal,
+      preco: precoTotal,
+      recebido: precoTotal,
+      custoUnit: 0,
+      lucroBruto: lucro,
+      comissao: comissao,
+      lucroLiq: lucro,
+      p: "PAGO",
+      pedido: idVenda,
+      situacao: vendedor,
+      entrega: local || "PDV",
+      margem: precoTotal > 0 ? lucro / precoTotal : 0
+    });
+  }
+
+  return pdvOrders;
+}
+
+function getOrdersData_(sheetName, pdvMonth) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(sheetName || DEFAULT_ORDERS_SHEET) || ss.getSheets()[0];
   const values = sheet.getDataRange().getValues();
@@ -95,6 +175,8 @@ function getOrdersData_(sheetName) {
     var ped = idxPed !== -1 ? String(row[idxPed] || "").trim() : "";
     var prod = idxProd !== -1 ? String(row[idxProd] || "").trim() : "";
     if (!mkt && !ped && !prod) continue;
+    // Facebook passa a ser alimentado pela aba PDV
+    if (mkt.toLowerCase() === "facebook") continue;
 
     var preco = idxPreco !== -1 ? (Number(row[idxPreco]) || 0) : 0;
     var recebido = idxRec !== -1 ? (Number(row[idxRec]) || 0) : 0;
@@ -123,10 +205,16 @@ function getOrdersData_(sheetName) {
     });
   }
 
+  // Anexa os pedidos do Facebook vindos da aba PDV (filtrados pelo mes, padrao Dezembro = 12)
+  const pdvOrders = getPdvOrdersForFacebook_(ss, pdvMonth || 12);
+  const allOrders = pdvOrders.concat(orders);
+
   return {
     ok: true,
     sheet: sheet.getName(),
-    orders: orders,
+    pdvMonth: Number(pdvMonth) || 12,
+    pdvCount: pdvOrders.length,
+    orders: allOrders,
     costMap: costMap
   };
 }
@@ -214,9 +302,27 @@ function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "";
 
+    if (action === "inspectSheet") {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const sheetName = (e && e.parameter && e.parameter.sheet) ? e.parameter.sheet : "PDV";
+      const sheet = ss.getSheetByName(sheetName);
+      if (!sheet) {
+        return ContentService
+          .createTextOutput(JSON.stringify({ ok: false, error: "Aba não encontrada: " + sheetName, sheets: ss.getSheets().map(function (s) { return s.getName(); }) }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      const maxR = Math.min(sheet.getLastRow(), 20);
+      const maxC = Math.min(sheet.getLastColumn(), 20);
+      const sample = (maxR > 0 && maxC > 0) ? sheet.getRange(1, 1, maxR, maxC).getDisplayValues() : [];
+      return ContentService
+        .createTextOutput(JSON.stringify({ ok: true, sheet: sheetName, lastRow: sheet.getLastRow(), lastCol: sheet.getLastColumn(), sample: sample }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     if (action === "getOrders") {
       const sheetName = (e && e.parameter && e.parameter.sheet) ? e.parameter.sheet : DEFAULT_ORDERS_SHEET;
-      const result = getOrdersData_(sheetName);
+      const pdvMonth = (e && e.parameter && e.parameter.pdvMonth) ? e.parameter.pdvMonth : 12;
+      const result = getOrdersData_(sheetName, pdvMonth);
       return ContentService
         .createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
