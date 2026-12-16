@@ -105,6 +105,7 @@ const state = {
 // < 5%: Vermelho | ate 9,99%: Laranja | ate 11,99%: Amarelo | ate 19,99%: Verde | >= 20%: Azul
 function getMarginColorClass(margemDecimal) {
   const pct = (Number(margemDecimal) || 0) * 100;
+  if (Math.abs(pct) < 0.005) return "";
   if (pct < 5) return "margin-red";
   if (pct < 10) return "margin-orange";
   if (pct < 12) return "margin-yellow";
