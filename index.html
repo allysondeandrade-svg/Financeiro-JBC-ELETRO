@@ -34,9 +34,19 @@
           Exibindo dados de demonstração — importe suas planilhas na aba <strong>Importar Planilhas</strong>
         </div>
         <div class="toolbar-actions">
+          <button id="btn-reset-cols" class="btn btn-secondary" title="Restaurar ordem padrão das colunas">Resetar Colunas</button>
           <button id="btn-load-demo" class="btn btn-secondary" title="Restaurar números de exemplo">Dados Exemplo</button>
           <button id="btn-export-summary" class="btn btn-primary">Exportar Resumo (.xlsx)</button>
         </div>
+      </div>
+
+      <div class="margin-legend" aria-label="Legenda de cores da Margem">
+        <span class="legend-pill margin-red">&lt; 5%: Vermelho</span>
+        <span class="legend-pill margin-orange">até 9,99%: Laranja</span>
+        <span class="legend-pill margin-yellow">até 11,99%: Amarelo</span>
+        <span class="legend-pill margin-green">até 19,99%: Verde</span>
+        <span class="legend-pill margin-blue">&ge; 20%: Azul</span>
+        <span class="legend-hint">Dica: arraste os cabeçalhos para mudar a ordem das colunas ou clique para ordenar (maior/menor).</span>
       </div>
 
       <div class="table-card">
@@ -46,16 +56,8 @@
               <tr class="title-row">
                 <th colspan="9">MARKETPLACES</th>
               </tr>
-              <tr class="header-row">
-                <th class="col-platform">Plataforma</th>
-                <th class="col-margin">Margem</th>
-                <th>Faturamento</th>
-                <th>Descontos</th>
-                <th>Recebido</th>
-                <th>Lucro Bruto</th>
-                <th>Comissão</th>
-                <th>Lucro Líquido</th>
-                <th class="col-qty">Qtd</th>
+              <tr class="header-row" id="marketplaces-thead-row">
+                <!-- Preenchido dinamicamente via app.js (arrastavel e ordenavel) -->
               </tr>
             </thead>
             <tbody id="marketplaces-tbody">

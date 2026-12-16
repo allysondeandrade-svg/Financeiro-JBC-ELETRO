@@ -39,10 +39,25 @@ const DEMO_SUMMARY = [
   { name: "Magalu Jeremias", faturamento: 7774.48, descontos: 115.27, recebido: 4657.86, lucroBruto: -51.81, comissao: -12.95, lucroLiq: -38.86, qtd: 18 }
 ];
 
+const DEFAULT_COLUMNS = [
+  { key: "name", label: "Plataforma", type: "text" },
+  { key: "margem", label: "Margem", type: "percent" },
+  { key: "faturamento", label: "Faturamento", type: "currency" },
+  { key: "descontos", label: "Descontos", type: "currency" },
+  { key: "recebido", label: "Recebido", type: "currency" },
+  { key: "lucroBruto", label: "Lucro Bruto", type: "currency" },
+  { key: "comissao", label: "Comissão", type: "currency" },
+  { key: "lucroLiq", label: "Lucro Líquido", type: "currency" },
+  { key: "qtd", label: "Qtd", type: "number" }
+];
+
 // Estado da aplicacao
 const state = {
   users: [...DEFAULT_USERS],
   platforms: DEFAULT_PLATFORMS.map(p => ({ ...p })),
+  columnOrder: DEFAULT_COLUMNS.map(c => c.key),
+  sortKey: null,
+  sortDir: null, // 'desc' | 'asc' | null
   gasUrl: "",
   costMap: {},        // { sku_normalizado: custo }
   existingOrders: new Set(),
@@ -51,6 +66,17 @@ const state = {
   processedOrders: [],
   usingDemo: true
 };
+
+// Regra de cores da Margem (Foto 2):
+// < 5%: Vermelho | ate 9,99%: Laranja | ate 11,99%: Amarelo | ate 19,99%: Verde | >= 20%: Azul
+function getMarginColorClass(margemDecimal) {
+  const pct = (Number(margemDecimal) || 0) * 100;
+  if (pct < 5) return "margin-red";
+  if (pct < 10) return "margin-orange";
+  if (pct < 12) return "margin-yellow";
+  if (pct < 20) return "margin-green";
+  return "margin-blue";
+}
 
 // Formatadores BR
 function formatBRL(value, showDashIfZero = false) {
@@ -154,9 +180,78 @@ function getDemoSummaryRows() {
 }
 
 function renderMarketplacesTable(summaryRows) {
+  const theadRow = document.getElementById("marketplaces-thead-row");
   const tbody = document.getElementById("marketplaces-tbody");
   const tfoot = document.getElementById("marketplaces-tfoot");
-  tbody.innerHTML = "";
+
+  const colDefMap = {};
+  DEFAULT_COLUMNS.forEach(c => { colDefMap[c.key] = c; });
+  const orderedCols = state.columnOrder.map(k => colDefMap[k]).filter(Boolean);
+
+  // Renderiza cabecalho arrastavel e clicavel para ordenar
+  theadRow.innerHTML = "";
+  let draggedKey = null;
+
+  orderedCols.forEach(col => {
+    const th = document.createElement("th");
+    th.draggable = true;
+    th.dataset.colKey = col.key;
+    th.title = "Clique para ordenar (maior/menor) ou arraste para mover a coluna";
+
+    let arrow = "⇅";
+    if (state.sortKey === col.key) {
+      arrow = state.sortDir === "desc" ? "▼" : "▲";
+    }
+    th.innerHTML = `${col.label}<span class="sort-icon">${arrow}</span>`;
+
+    // Clique para ordenar: desc (maior->menor) -> asc (menor->maior) -> padrao
+    th.addEventListener("click", () => {
+      if (state.sortKey !== col.key) {
+        state.sortKey = col.key;
+        state.sortDir = "desc";
+      } else if (state.sortDir === "desc") {
+        state.sortDir = "asc";
+      } else {
+        state.sortKey = null;
+        state.sortDir = null;
+      }
+      refreshUI();
+    });
+
+    // Drag & Drop para reordenar colunas
+    th.addEventListener("dragstart", e => {
+      draggedKey = col.key;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", col.key);
+    });
+    th.addEventListener("dragover", e => {
+      e.preventDefault();
+      th.classList.add("drag-over");
+    });
+    th.addEventListener("dragleave", () => {
+      th.classList.remove("drag-over");
+    });
+    th.addEventListener("drop", e => {
+      e.preventDefault();
+      th.classList.remove("drag-over");
+      const fromKey = draggedKey || e.dataTransfer.getData("text/plain");
+      const toKey = col.key;
+      if (!fromKey || fromKey === toKey) return;
+      const fromIdx = state.columnOrder.indexOf(fromKey);
+      const toIdx = state.columnOrder.indexOf(toKey);
+      if (fromIdx === -1 || toIdx === -1) return;
+      state.columnOrder.splice(fromIdx, 1);
+      state.columnOrder.splice(toIdx, 0, fromKey);
+      saveToLocalStorage();
+      refreshUI();
+    });
+
+    theadRow.appendChild(th);
+  });
+
+  // Prepara linhas com margem calculada e cor da plataforma
+  const styleByName = {};
+  state.platforms.forEach(p => { styleByName[p.name] = p; });
 
   const totals = {
     faturamento: 0,
@@ -168,10 +263,8 @@ function renderMarketplacesTable(summaryRows) {
     qtd: 0
   };
 
-  summaryRows.forEach((row, idx) => {
-    const style = state.platforms[idx] || { bg: "#374151", color: "#ffffff" };
+  const enriched = summaryRows.map(row => {
     const margem = row.faturamento > 0 ? row.lucroLiq / row.faturamento : 0;
-
     totals.faturamento += row.faturamento;
     totals.descontos += row.descontos;
     totals.recebido += row.recebido;
@@ -179,34 +272,79 @@ function renderMarketplacesTable(summaryRows) {
     totals.comissao += row.comissao;
     totals.lucroLiq += row.lucroLiq;
     totals.qtd += row.qtd;
+    return { ...row, margem };
+  });
 
+  // Ordenacao por maior / menor
+  if (state.sortKey && state.sortDir) {
+    const dir = state.sortDir === "desc" ? -1 : 1;
+    enriched.sort((a, b) => {
+      if (state.sortKey === "name") {
+        return a.name.localeCompare(b.name, "pt-BR") * dir;
+      }
+      return ((a[state.sortKey] || 0) - (b[state.sortKey] || 0)) * dir;
+    });
+  }
+
+  // Renderiza corpo na ordem atual das colunas
+  tbody.innerHTML = "";
+  enriched.forEach(row => {
+    const style = styleByName[row.name] || { bg: "#374151", color: "#ffffff" };
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td class="cell-platform" style="background:${style.bg};color:${style.color}">${row.name}</td>
-      <td class="cell-margin" style="background:${style.bg};color:${style.color}">${formatPct(margem)}</td>
-      <td>${formatBRL(row.faturamento)}</td>
-      <td>${formatBRL(row.descontos, true)}</td>
-      <td>${formatBRL(row.recebido)}</td>
-      <td class="${row.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(row.lucroBruto)}</td>
-      <td class="${row.comissao < 0 ? "num-neg" : ""}">${formatBRL(row.comissao, row.name === "Facebook")}</td>
-      <td class="${row.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(row.lucroLiq)}</td>
-      <td>${row.qtd}</td>
-    `;
+
+    tr.innerHTML = orderedCols
+      .map(col => {
+        if (col.key === "name") {
+          return `<td class="cell-platform" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
+        }
+        if (col.key === "margem") {
+          const mClass = getMarginColorClass(row.margem);
+          return `<td class="cell-margin ${mClass}">${formatPct(row.margem)}</td>`;
+        }
+        if (col.key === "faturamento") {
+          return `<td>${formatBRL(row.faturamento)}</td>`;
+        }
+        if (col.key === "descontos") {
+          return `<td>${formatBRL(row.descontos, true)}</td>`;
+        }
+        if (col.key === "recebido") {
+          return `<td>${formatBRL(row.recebido)}</td>`;
+        }
+        if (col.key === "lucroBruto") {
+          return `<td class="${row.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(row.lucroBruto)}</td>`;
+        }
+        if (col.key === "comissao") {
+          return `<td class="${row.comissao < 0 ? "num-neg" : ""}">${formatBRL(row.comissao, row.name === "Facebook")}</td>`;
+        }
+        if (col.key === "lucroLiq") {
+          return `<td class="${row.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(row.lucroLiq)}</td>`;
+        }
+        if (col.key === "qtd") {
+          return `<td>${row.qtd}</td>`;
+        }
+        return `<td>-</td>`;
+      })
+      .join("");
+
     tbody.appendChild(tr);
   });
 
+  // Renderiza rodape TOTAL na mesma ordem das colunas
   const totalMargem = totals.faturamento > 0 ? totals.lucroLiq / totals.faturamento : 0;
-  tfoot.innerHTML = `
-    <td>TOTAL</td>
-    <td>${formatPct(totalMargem)}</td>
-    <td>${formatBRL(totals.faturamento)}</td>
-    <td>${formatBRL(totals.descontos)}</td>
-    <td>${formatBRL(totals.recebido)}</td>
-    <td>${formatBRL(totals.lucroBruto)}</td>
-    <td>${formatBRL(totals.comissao)}</td>
-    <td>${formatBRL(totals.lucroLiq)}</td>
-    <td>${totals.qtd}</td>
-  `;
+  tfoot.innerHTML = orderedCols
+    .map(col => {
+      if (col.key === "name") return `<td>TOTAL</td>`;
+      if (col.key === "margem") return `<td>${formatPct(totalMargem)}</td>`;
+      if (col.key === "faturamento") return `<td>${formatBRL(totals.faturamento)}</td>`;
+      if (col.key === "descontos") return `<td>${formatBRL(totals.descontos)}</td>`;
+      if (col.key === "recebido") return `<td>${formatBRL(totals.recebido)}</td>`;
+      if (col.key === "lucroBruto") return `<td>${formatBRL(totals.lucroBruto)}</td>`;
+      if (col.key === "comissao") return `<td>${formatBRL(totals.comissao)}</td>`;
+      if (col.key === "lucroLiq") return `<td>${formatBRL(totals.lucroLiq)}</td>`;
+      if (col.key === "qtd") return `<td>${totals.qtd}</td>`;
+      return `<td>-</td>`;
+    })
+    .join("");
 }
 
 // =========================================================
@@ -491,7 +629,7 @@ function renderOrdersTable() {
         <td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>
         <td><code>${o.pedido}</code></td>
         <td>${o.entrega}</td>
-        <td>${formatPct(o.margem)}</td>
+        <td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>
       </tr>
     `
     )
@@ -563,12 +701,20 @@ function saveToLocalStorage() {
     localStorage.setItem("jbc_processed_orders", JSON.stringify(state.processedOrders));
     localStorage.setItem("jbc_users", JSON.stringify(state.users));
     localStorage.setItem("jbc_platforms", JSON.stringify(state.platforms));
+    localStorage.setItem("jbc_column_order", JSON.stringify(state.columnOrder));
     localStorage.setItem("jbc_gas_url", state.gasUrl);
   } catch (_) {}
 }
 
 function loadFromLocalStorage() {
   try {
+    const savedCols = localStorage.getItem("jbc_column_order");
+    if (savedCols) {
+      const parsed = JSON.parse(savedCols);
+      if (Array.isArray(parsed) && parsed.length === DEFAULT_COLUMNS.length) {
+        state.columnOrder = parsed;
+      }
+    }
     const savedUsers = localStorage.getItem("jbc_users");
     if (savedUsers) {
       const parsed = JSON.parse(savedUsers);
@@ -843,6 +989,14 @@ function switchTab(tabName) {
 
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+document.getElementById("btn-reset-cols").addEventListener("click", () => {
+  state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+  state.sortKey = null;
+  state.sortDir = null;
+  saveToLocalStorage();
+  refreshUI();
 });
 
 document.getElementById("btn-load-demo").addEventListener("click", () => {
