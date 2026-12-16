@@ -890,13 +890,16 @@ function renderOrdersTable() {
   }
 
   tbody.innerHTML = filtered
-    .map(
-      o => `
-      <tr class="${o.duplicado === "X" ? "row-dup" : (isMissingSku(o) ? "row-missing-sku" : "")}">
+    .map(o => {
+      const globalIdx = state.processedOrders.indexOf(o);
+      const missing = isMissingSku(o);
+      const val = missing ? "" : (o.produto || "");
+      return `
+      <tr class="${o.duplicado === "X" ? "row-dup" : (missing ? "row-missing-sku" : "")}">
         <td style="text-align:center"><span class="dup-x">${o.duplicado}</span></td>
         <td>${o.marketplace}</td>
         <td style="text-align:center">${o.unid}</td>
-        <td class="${isMissingSku(o) ? "sku-missing-tag" : ""}">${o.produto || "(SKU não encontrado)"}</td>
+        <td><input class="inline-edit ${missing ? "sku-missing-tag" : ""}" type="text" list="sku-datalist" data-orders-sku-idx="${globalIdx}" value="${val}" placeholder="(SKU não encontrado)" style="min-width:160px" /></td>
         <td>${formatBRL(o.preco)}</td>
         <td>${formatBRL(o.recebido)}</td>
         <td>${formatBRL(o.custoUnit)}</td>
@@ -907,10 +910,42 @@ function renderOrdersTable() {
         <td>${o.entrega}</td>
         <td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 }
+
+// Edicao de SKU direto na aba Pedidos com validacao pela Coluna S
+document.getElementById("orders-tbody").addEventListener("change", e => {
+  const input = e.target.closest("[data-orders-sku-idx]");
+  if (!input) return;
+  const idx = Number(input.dataset.ordersSkuIdx);
+  const order = state.processedOrders[idx];
+  if (!order) return;
+
+  let newVal = input.value.trim();
+  if (state.skuList.length > 0) {
+    const exactMatch = state.skuList.find(s => s.toLowerCase() === newVal.toLowerCase());
+    if (!exactMatch) {
+      input.value = isMissingSku(order) ? "" : (order.produto || "");
+      setSaveToast("error", `SKU "${newVal}" não existe na Coluna S! Escolha um SKU da lista.`);
+      return;
+    }
+    newVal = exactMatch;
+  }
+
+  order.produto = newVal;
+  const custoUnit = state.costMap[newVal.toLowerCase()] || 0;
+  order.custoUnit = custoUnit;
+  order.lucroBruto = order.recebido - (order.unid * custoUnit);
+  order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+  order.lucroLiq = order.lucroBruto - order.comissao;
+  order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+
+  saveToLocalStorage();
+  refreshUI();
+  queueOrderSaveToSheet(order, { produto: newVal });
+});
 
 function populateMarketplaceFilter() {
   const select = document.getElementById("filter-marketplace");
