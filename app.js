@@ -421,6 +421,51 @@ function renderMarketplacesTable(summaryRows) {
 // =========================================================
 // LEITURA DE PLANILHAS (REFERENCIA POR CABECALHO)
 // =========================================================
+function parseCsvTextToAoa(text, delimiter) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  const cleanText = text.replace(/^\uFEFF/, "");
+
+  for (let i = 0; i < cleanText.length; i++) {
+    const ch = cleanText[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (cleanText[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === delimiter) {
+        row.push(field);
+        field = "";
+      } else if (ch === "\r") {
+        // ignora CR antes de LF
+      } else if (ch === "\n") {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += ch;
+      }
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
 function readWorkbook(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -434,8 +479,11 @@ function readWorkbook(file) {
           const firstLine = (text.split(/\r?\n/).find(l => l.trim().length > 0) || "");
           const semiCount = (firstLine.match(/;/g) || []).length;
           const commaCount = (firstLine.match(/,/g) || []).length;
-          const fs = semiCount > commaCount ? ";" : ",";
-          const wb = XLSX.read(text, { type: "string", raw: true, FS: fs });
+          const delimiter = semiCount > commaCount ? ";" : ",";
+          const aoa = parseCsvTextToAoa(text, delimiter);
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "CSV");
           resolve(wb);
         } else {
           const wb = XLSX.read(data, { type: "array" });
