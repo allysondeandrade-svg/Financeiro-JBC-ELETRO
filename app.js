@@ -58,7 +58,7 @@ const state = {
   columnOrder: DEFAULT_COLUMNS.map(c => c.key),
   sortKey: null,
   sortDir: null, // 'desc' | 'asc' | null
-  gasUrl: "",
+  gasUrl: "https://script.google.com/macros/s/AKfycbx_T4Hc7kJIviJGTrEO-FbzZrd_l8JSLndrImOy44I6NZbuaFemDz8dazpRfwhAYHon/exec",
   costMap: {},        // { sku_normalizado: custo }
   existingOrders: new Set(),
   incomeRows: [],
@@ -728,9 +728,9 @@ function loadFromLocalStorage() {
     const savedUrl = localStorage.getItem("jbc_gas_url");
     if (savedUrl) {
       state.gasUrl = savedUrl;
-      const urlInput = document.getElementById("input-gas-url");
-      if (urlInput) urlInput.value = savedUrl;
     }
+    const urlInput = document.getElementById("input-gas-url");
+    if (urlInput) urlInput.value = state.gasUrl;
     const saved = localStorage.getItem("jbc_processed_orders");
     if (saved) {
       const parsed = JSON.parse(saved);
