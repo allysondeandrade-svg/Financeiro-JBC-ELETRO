@@ -978,6 +978,31 @@ body {
   background: #9d215b;
 }
 
+/* Botao de copiar codigo do pedido */
+.pedido-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-copy-pedido {
+  background: #f3f4f6;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: #374151;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-copy-pedido:hover {
+  background: var(--wine-dark);
+  color: #ffffff;
+  border-color: var(--wine-dark);
+}
+
+
 
 
 

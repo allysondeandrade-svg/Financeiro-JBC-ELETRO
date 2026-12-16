@@ -679,7 +679,7 @@ function renderOrdersTable() {
         <td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>
         <td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>
         <td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>
-        <td><code>${o.pedido}</code></td>
+        <td><span class="pedido-cell"><code>${o.pedido}</code><button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido">Copiar</button></span></td>
         <td>${o.entrega}</td>
         <td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>
       </tr>
@@ -1429,7 +1429,7 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><select class="inline-edit" data-field="p" style="width:108px">${pOpts.map(opt => `<option value="${opt}" ${curP === opt ? "selected" : ""}>${opt}</option>`).join("")}</select></td>`;
         }
         case "pedido":
-          return `<td><code>${o.pedido || ""}</code></td>`;
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido">Copiar</button>` : ""}</span></td>`;
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
         case "entrega":
@@ -1794,6 +1794,21 @@ function renderOverviewPage() {
     }
   });
 }
+
+// Copiar codigo do pedido (funciona na aba Pedidos e nos Detalhes da Plataforma)
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-copy-pedido]");
+  if (!btn) return;
+  const code = btn.dataset.copyPedido;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    const oldText = btn.textContent;
+    btn.textContent = "✓";
+    setSaveToast("saved", `Pedido ${code} copiado!`);
+    setTimeout(() => { btn.textContent = oldText; }, 1200);
+  } catch (_) {}
+});
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
