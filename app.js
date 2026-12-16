@@ -946,6 +946,33 @@ document.getElementById("btn-export-summary").addEventListener("click", () => {
   showPopup("Exportação concluída!", "Resumo MARKETPLACES exportado em .xlsx.");
 });
 
+document.getElementById("btn-push-orders-sheet").addEventListener("click", async () => {
+  if (!state.processedOrders.length) {
+    showPopup("Sem pedidos", "Importe e processe uma planilha antes de gravar no Google Sheets.", true);
+    return;
+  }
+  if (!state.gasUrl) return;
+  setSaveToast("saving", `Gravando ${state.processedOrders.length} pedidos na aba ${state.activeMonth}...`, 55);
+  try {
+    const res = await fetch(state.gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "appendOrders",
+        sheet: state.activeMonth || "Dez26",
+        orders: state.processedOrders
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao gravar na planilha");
+    setSaveToast("saved", `${data.appended} pedidos gravados na aba ${data.sheet}!`);
+    showPopup("Gravado na Planilha Google!", `${data.appended} pedidos gravados na aba "${data.sheet}" (a partir da linha ${data.startRow}).`);
+  } catch (err) {
+    setSaveToast("error", `Erro ao gravar: ${err.message}`);
+    showPopup("Erro ao gravar na planilha", err.message, true);
+  }
+});
+
 document.getElementById("btn-export-orders").addEventListener("click", () => {
   if (!state.processedOrders.length) return;
   const data = state.processedOrders.map(o => ({

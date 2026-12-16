@@ -327,20 +327,13 @@ function appendOrdersToSheet_(payload) {
     const h = headerInfo.headers;
     const col = function (name) { return h.indexOf(name); };
 
-    const idxDup = 0;
     const idxMkt = col("marketplace");
     const idxUnid = col("unid");
     const idxProd = col("produto");
     const idxPreco = col("preco");
     const idxRec = col("recebido");
-    const idxLucroB = col("lucrobruto");
-    const idxCom = col("comissao");
-    const idxLucroL = col("lucroliq");
-    const idxP = col("p");
     const idxPed = col("pedido");
-    const idxSit = col("situacao");
     const idxEnt = col("entrega");
-    const idxMarg = col("margem");
 
     // Encontra a primeira linha vazia abaixo do cabecalho (olhando Marketplace e Pedido)
     var lastDataRow = headerInfo.rowIndex + 1; // 1-based
@@ -353,43 +346,25 @@ function appendOrdersToSheet_(payload) {
     }
 
     var startRow = lastDataRow + 1;
-    var numCols = Math.max(14, h.length);
-    var rowsToWrite = [];
-    var dupRowOffsets = [];
+    var count = orders.length;
 
-    orders.forEach(function (o, i) {
-      var rowArr = new Array(numCols).fill("");
-      if (o.duplicado === "X") {
-        rowArr[idxDup] = "X";
-        dupRowOffsets.push(i);
-      }
-      if (idxMkt !== -1) rowArr[idxMkt] = o.marketplace || "";
-      if (idxUnid !== -1) rowArr[idxUnid] = Number(o.unid) || 1;
-      if (idxProd !== -1) rowArr[idxProd] = o.produto || "";
-      if (idxPreco !== -1) rowArr[idxPreco] = Number(o.preco) || 0;
-      if (idxRec !== -1) rowArr[idxRec] = Number(o.recebido) || 0;
-      if (idxLucroB !== -1) rowArr[idxLucroB] = Number(o.lucroBruto) || 0;
-      if (idxCom !== -1) rowArr[idxCom] = Number(o.comissao) || 0;
-      if (idxLucroL !== -1) rowArr[idxLucroL] = Number(o.lucroLiq) || 0;
-      if (idxP !== -1) rowArr[idxP] = o.p || "NÃO PAGO";
-      if (idxPed !== -1) rowArr[idxPed] = String(o.pedido || "");
-      if (idxSit !== -1) rowArr[idxSit] = o.situacao || "";
-      if (idxEnt !== -1) rowArr[idxEnt] = o.entrega || "";
-      if (idxMarg !== -1) rowArr[idxMarg] = Number(o.margem) || 0;
+    // Grava apenas as colunas de entrada por cabecalho, preservando formulas (A, G, H, I, N) e checkboxes (J)
+    function writeCol_(colIdx, getter) {
+      if (colIdx === -1) return;
+      var colVals = orders.map(function (o) { return [getter(o)]; });
+      sheet.getRange(startRow, colIdx + 1, count, 1).setValues(colVals);
+    }
 
-      // Grava apenas ate a ultima coluna da tabela principal (A:N = 14) para nao tocar em S:T
-      rowsToWrite.push(rowArr.slice(0, 14));
-    });
-
-    sheet.getRange(startRow, 1, rowsToWrite.length, 14).setValues(rowsToWrite);
-
-    // Pinta o X de vermelho em negrito na coluna A para duplicados
-    dupRowOffsets.forEach(function (offset) {
-      sheet.getRange(startRow + offset, 1).setFontColor("#dc2626").setFontWeight("bold");
-    });
+    writeCol_(idxMkt, function (o) { return o.marketplace || ""; });
+    writeCol_(idxUnid, function (o) { return Number(o.unid) || 1; });
+    writeCol_(idxProd, function (o) { return o.produto === "(SKU não encontrado)" ? "" : (o.produto || ""); });
+    writeCol_(idxPreco, function (o) { return Number(o.preco) || 0; });
+    writeCol_(idxRec, function (o) { return Number(o.recebido) || 0; });
+    writeCol_(idxPed, function (o) { return String(o.pedido || ""); });
+    writeCol_(idxEnt, function (o) { return o.entrega || ""; });
 
     SpreadsheetApp.flush();
-    return { ok: true, sheet: sheetName, appended: rowsToWrite.length, startRow: startRow };
+    return { ok: true, sheet: sheetName, appended: count, startRow: startRow };
   } finally {
     lock.releaseLock();
   }
