@@ -694,7 +694,7 @@ async function handleBulkFiles(fileList) {
         const idxItem = colIndexByHeader(h, ["itemid"]);
         const idxGross = colIndexByHeader(h, ["grossamount"]);
         const idxNet = colIndexByHeader(h, ["netcreditamount", "netamount"]);
-        const idxProdSku = colIndexByHeader(h, ["productsku"]);
+        const idxProdSku = colIndexByHeader(h, ["productsku", "sellersku", "sku"]);
         const idxOrder = colIndexByHeader(h, ["orderid"]);
         const idxPack = colIndexByHeader(h, ["packid"]);
         const idxExtRef = colIndexByHeader(h, ["externalreference"]);
