@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Financeiro JBC ELETRO</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- SheetJS para leitura e exportacao de .xlsx e .csv direto no navegador -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">JBC</span>
+      <div>
+        <h1>Financeiro JBC ELETRO</h1>
+        <p class="subtitle">Orçamento, cruzamento de pedidos e margem por marketplace</p>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Navegação principal">
+      <button class="tab-btn active" data-tab="dashboard">Marketplaces</button>
+      <button class="tab-btn" data-tab="import">Importar Planilhas</button>
+      <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- ABA 1: TELA INICIAL MARKETPLACES -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="toolbar">
+        <div class="status-pill" id="data-source-pill">
+          Exibindo dados de demonstração — importe suas planilhas na aba <strong>Importar Planilhas</strong>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-load-demo" class="btn btn-secondary" title="Restaurar números de exemplo">Dados Exemplo</button>
+          <button id="btn-export-summary" class="btn btn-primary">Exportar Resumo (.xlsx)</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="marketplaces-table" id="marketplaces-table">
+            <thead>
+              <tr class="title-row">
+                <th colspan="9">MARKETPLACES</th>
+              </tr>
+              <tr class="header-row">
+                <th class="col-platform">Plataforma</th>
+                <th class="col-margin">Margem</th>
+                <th>Faturamento</th>
+                <th>Descontos</th>
+                <th>Recebido</th>
+                <th>Lucro Bruto</th>
+                <th>Comissão</th>
+                <th>Lucro Líquido</th>
+                <th class="col-qty">Qtd</th>
+              </tr>
+            </thead>
+            <tbody id="marketplaces-tbody">
+              <!-- Preenchido via app.js -->
+            </tbody>
+            <tfoot>
+              <tr class="total-row" id="marketplaces-tfoot">
+                <!-- Preenchido via app.js -->
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: IMPORTACAO DE PLANILHAS -->
+    <section id="tab-import" class="tab-panel">
+      <div class="import-grid">
+        <div class="upload-card">
+          <div class="step-tag">1. Planilha Base (Custos)</div>
+          <h2>JBC_ELETRO_2027.xlsx</h2>
+          <p>Carrega a tabela de custos (<code>SKU → Custo</code> nas colunas S:T) e pedidos já existentes para checagem de duplicidade.</p>
+          <label class="file-drop">
+            <input type="file" id="file-base" accept=".xlsx,.xls,.csv" />
+            <span>Selecionar Planilha Base (.xlsx)</span>
+          </label>
+          <div class="upload-status" id="status-base">Nenhum arquivo carregado</div>
+        </div>
+
+        <div class="upload-card">
+          <div class="step-tag">2. Planilha Income (Shopee)</div>
+          <h2>Income / Aba Renda (.xlsx)</h2>
+          <p>Filtra apenas linhas <strong>Sku</strong> e extrai por cabeçalho: <em>ID do pedido</em>, <em>Preço do produto</em>, <em>Quantia total lançada (R$)</em> e <em>Nome da Transportadora</em>.</p>
+          <label class="file-drop">
+            <input type="file" id="file-income" accept=".xlsx,.xls,.csv" />
+            <span>Selecionar Planilha Income (.xlsx)</span>
+          </label>
+          <div class="upload-status" id="status-income">Nenhum arquivo carregado</div>
+        </div>
+
+        <div class="upload-card">
+          <div class="step-tag">3. Planilha de Pedidos (PROCV SKU)</div>
+          <h2>Relatório de Vendas (.csv / .xlsx)</h2>
+          <p>Cruza <em>CÓD. DO PEDIDO</em> para trazer <em>SKU PRODUTO</em> e <em>LOJA</em> (Marketplace) automaticamente.</p>
+          <label class="file-drop">
+            <input type="file" id="file-sales" accept=".csv,.xlsx,.xls" />
+            <span>Selecionar Planilha de Vendas (.csv / .xlsx)</span>
+          </label>
+          <div class="upload-status" id="status-sales">Nenhum arquivo carregado</div>
+        </div>
+      </div>
+
+      <div class="process-bar">
+        <button id="btn-process" class="btn btn-primary btn-lg">Processar Cruzamento e Calcular</button>
+        <button id="btn-clear-data" class="btn btn-danger-outline">Limpar Dados Salvos</button>
+      </div>
+
+      <div class="log-box" id="process-log">
+        Aguardando planilhas para processamento...
+      </div>
+    </section>
+
+    <!-- ABA 3: PEDIDOS PROCESSADOS -->
+    <section id="tab-orders" class="tab-panel">
+      <div class="toolbar">
+        <div class="filters">
+          <input type="text" id="filter-search" class="input" placeholder="Buscar por pedido, SKU ou entrega..." />
+          <select id="filter-marketplace" class="input">
+            <option value="">Todos os Marketplaces</option>
+          </select>
+          <label class="checkbox-label">
+            <input type="checkbox" id="filter-duplicates" />
+            Somente duplicados (<span class="dup-x">X</span>)
+          </label>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-export-orders" class="btn btn-primary">Exportar Pedidos (.xlsx)</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Dup</th>
+                <th>Marketplace</th>
+                <th>Unid</th>
+                <th>Produto (SKU)</th>
+                <th>Preço</th>
+                <th>Recebido</th>
+                <th>Custo Unit.</th>
+                <th>Lucro Bruto</th>
+                <th>Comissão</th>
+                <th>Lucro Liq</th>
+                <th>Pedido</th>
+                <th>Entrega</th>
+                <th>Margem</th>
+              </tr>
+            </thead>
+            <tbody id="orders-tbody">
+              <tr>
+                <td colspan="13" class="empty-cell">Nenhum pedido processado ainda. Importe suas planilhas na aba "Importar Planilhas".</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
