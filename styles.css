@@ -978,7 +978,7 @@ body {
   background: #9d215b;
 }
 
-/* Botao de copiar codigo do pedido */
+/* Botao de copiar codigo do pedido (icone aparece no hover) */
 .pedido-cell {
   display: inline-flex;
   align-items: center;
@@ -986,20 +986,34 @@ body {
 }
 
 .btn-copy-pedido {
-  background: #f3f4f6;
-  border: 1px solid #d1d5db;
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 11px;
-  color: #374151;
+  padding: 2px 4px;
+  color: #6b7280;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.pedido-cell:hover .btn-copy-pedido,
+.btn-copy-pedido:focus-visible,
+.btn-copy-pedido.copied {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .btn-copy-pedido:hover {
-  background: var(--wine-dark);
-  color: #ffffff;
-  border-color: var(--wine-dark);
+  background: #f3e8ef;
+  color: var(--wine-dark);
+}
+
+.btn-copy-pedido.copied {
+  color: #15803d;
 }
 
 /* Blocos Executivos no Resumo Geral */

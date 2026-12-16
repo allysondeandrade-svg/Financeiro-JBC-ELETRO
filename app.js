@@ -101,6 +101,8 @@ function getMarginColorClass(margemDecimal) {
   return "margin-blue";
 }
 
+const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+
 // Pop-up de conclusao de tarefa
 function showPopup(title, message, isError = false) {
   const overlay = document.getElementById("app-popup-overlay");
@@ -679,7 +681,7 @@ function renderOrdersTable() {
         <td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>
         <td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>
         <td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>
-        <td><span class="pedido-cell"><code>${o.pedido}</code><button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido">Copiar</button></span></td>
+        <td><span class="pedido-cell"><code>${o.pedido}</code><button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button></span></td>
         <td>${o.entrega}</td>
         <td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>
       </tr>
@@ -1429,7 +1431,7 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><select class="inline-edit" data-field="p" style="width:108px">${pOpts.map(opt => `<option value="${opt}" ${curP === opt ? "selected" : ""}>${opt}</option>`).join("")}</select></td>`;
         }
         case "pedido":
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido">Copiar</button>` : ""}</span></td>`;
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
         case "entrega":
@@ -2056,10 +2058,13 @@ document.addEventListener("click", async e => {
   if (!code) return;
   try {
     await navigator.clipboard.writeText(code);
-    const oldText = btn.textContent;
-    btn.textContent = "✓";
+    btn.classList.add("copied");
+    btn.innerHTML = "✓";
     setSaveToast("saved", `Pedido ${code} copiado!`);
-    setTimeout(() => { btn.textContent = oldText; }, 1200);
+    setTimeout(() => {
+      btn.classList.remove("copied");
+      btn.innerHTML = COPY_ICON_SVG;
+    }, 1200);
   } catch (_) {}
 });
 
