@@ -426,9 +426,19 @@ function readWorkbook(file) {
       try {
         const data = new Uint8Array(e.target.result);
         const isCsv = /\.csv$/i.test(file.name || "");
-        // raw: true em CSV impede o SheetJS de converter "35,28" (BR) em 3528 (US)
-        const wb = XLSX.read(data, { type: "array", raw: isCsv });
-        resolve(wb);
+        if (isCsv) {
+          const text = new TextDecoder("utf-8").decode(data);
+          // Detecta delimitador (; no Oquesobra BR vs , na Amazon/ML)
+          const firstLine = (text.split(/\r?\n/).find(l => l.trim().length > 0) || "");
+          const semiCount = (firstLine.match(/;/g) || []).length;
+          const commaCount = (firstLine.match(/,/g) || []).length;
+          const fs = semiCount > commaCount ? ";" : ",";
+          const wb = XLSX.read(text, { type: "string", raw: true, FS: fs });
+          resolve(wb);
+        } else {
+          const wb = XLSX.read(data, { type: "array" });
+          resolve(wb);
+        }
       } catch (err) {
         reject(err);
       }
