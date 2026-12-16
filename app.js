@@ -41,14 +41,14 @@ const DEMO_SUMMARY = [
 
 const DEFAULT_COLUMNS = [
   { key: "name", label: "Plataforma", type: "text" },
-  { key: "margem", label: "Margem", type: "percent" },
+  { key: "qtd", label: "Qtd", type: "number" },
   { key: "faturamento", label: "Faturamento", type: "currency" },
-  { key: "descontos", label: "Descontos", type: "currency" },
   { key: "recebido", label: "Recebido", type: "currency" },
+  { key: "descontos", label: "Descontos", type: "currency" },
   { key: "lucroBruto", label: "Lucro Bruto", type: "currency" },
   { key: "comissao", label: "Comissão", type: "currency" },
   { key: "lucroLiq", label: "Lucro Líquido", type: "currency" },
-  { key: "qtd", label: "Qtd", type: "number" }
+  { key: "margem", label: "Margem", type: "percent" }
 ];
 
 const DEFAULT_DETAIL_COLUMNS = [
