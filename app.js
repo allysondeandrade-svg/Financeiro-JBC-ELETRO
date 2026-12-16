@@ -58,6 +58,11 @@ const state = {
   columnOrder: DEFAULT_COLUMNS.map(c => c.key),
   sortKey: null,
   sortDir: null, // 'desc' | 'asc' | null
+  activePlatform: null,
+  detailSortKey: null,
+  detailSortDir: null,
+  saveQueue: Promise.resolve(),
+  pendingSaves: 0,
   gasUrl: "https://script.google.com/macros/s/AKfycbx_T4Hc7kJIviJGTrEO-FbzZrd_l8JSLndrImOy44I6NZbuaFemDz8dazpRfwhAYHon/exec",
   costMap: {},        // { sku_normalizado: custo }
   existingOrders: new Set(),
@@ -320,7 +325,7 @@ function renderMarketplacesTable(summaryRows) {
     tr.innerHTML = orderedCols
       .map(col => {
         if (col.key === "name") {
-          return `<td class="cell-platform" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
+          return `<td class="cell-platform" data-open-platform="${row.name}" title="Clique para ver pedidos e resumo de ${row.name}" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
         }
         if (col.key === "margem") {
           const mClass = getMarginColorClass(row.margem);
@@ -1058,3 +1063,363 @@ document.getElementById("filter-duplicates").addEventListener("change", renderOr
 populateMarketplaceFilter();
 loadFromLocalStorage();
 refreshUI();
+
+// =========================================================
+// BARRA DE CARREGAMENTO / SALVAMENTO NO CANTO INFERIOR DIREITO
+// =========================================================
+let saveToastTimer = null;
+
+function setSaveToast(mode, text, progressPct) {
+  const toast = document.getElementById("save-toast");
+  const icon = document.getElementById("save-toast-icon");
+  const textEl = document.getElementById("save-toast-text");
+  const bar = document.getElementById("save-progress-bar");
+  if (!toast) return;
+
+  clearTimeout(saveToastTimer);
+  toast.hidden = false;
+  toast.classList.remove("saved", "error");
+
+  if (mode === "saving") {
+    icon.textContent = "";
+    textEl.textContent = text || "Salvando alteração na planilha...";
+    bar.style.width = `${progressPct || 45}%`;
+  } else if (mode === "saved") {
+    toast.classList.add("saved");
+    icon.textContent = "✓";
+    textEl.textContent = text || "Alteração salva na planilha!";
+    bar.style.width = "100%";
+    saveToastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+  } else if (mode === "error") {
+    toast.classList.add("error");
+    icon.textContent = "!";
+    textEl.textContent = text || "Erro ao salvar na planilha.";
+    bar.style.width = "100%";
+    saveToastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  }
+}
+
+// =========================================================
+// SINCRONIZACAO DE PEDIDOS DIRETO DA PLANILHA GOOGLE
+// =========================================================
+async function loadOrdersFromGoogleSheet(silent = false) {
+  if (!state.gasUrl) {
+    if (!silent) showPopup("URL não configurada", "Configure a URL do Apps Script na aba Usuários & Plataformas.", true);
+    return;
+  }
+  setSaveToast("saving", "Carregando pedidos da planilha Google...", 35);
+  try {
+    const res = await fetch(`${state.gasUrl}?action=getOrders&sheet=Jan`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao carregar pedidos");
+
+    if (data.costMap) {
+      state.costMap = data.costMap;
+    }
+    state.processedOrders = (data.orders || []).map((o, i) => ({
+      ...o,
+      _id: o.rowIndex ? `row_${o.rowIndex}` : `idx_${i}`
+    }));
+    state.usingDemo = false;
+    saveToLocalStorage();
+    refreshUI();
+    if (state.activePlatform) renderPlatformDetail();
+    setSaveToast("saved", `${state.processedOrders.length} pedidos carregados da planilha!`);
+  } catch (err) {
+    setSaveToast("error", `Erro ao carregar: ${err.message}`);
+  }
+}
+
+document.getElementById("btn-sync-orders-sheet").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
+document.getElementById("btn-detail-sync").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
+
+// =========================================================
+// PAGINA DE DETALHES DA PLATAFORMA + EDICAO INLINE
+// =========================================================
+document.getElementById("marketplaces-tbody").addEventListener("click", e => {
+  const cell = e.target.closest("[data-open-platform]");
+  if (!cell) return;
+  openPlatformDetail(cell.dataset.openPlatform);
+});
+
+document.getElementById("btn-back-marketplaces").addEventListener("click", () => {
+  state.activePlatform = null;
+  switchTab("dashboard");
+});
+
+function openPlatformDetail(platformName) {
+  state.activePlatform = platformName;
+  state.detailSortKey = null;
+  state.detailSortDir = null;
+  document.getElementById("detail-filter-search").value = "";
+  document.getElementById("detail-filter-delivery").value = "";
+  document.getElementById("detail-filter-loss").checked = false;
+  document.getElementById("detail-filter-dup").checked = false;
+
+  // Mostra a secao de detalhes sem destacar nenhuma aba fixa
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+  document.getElementById("tab-platform-detail").classList.add("active");
+
+  renderPlatformDetail();
+}
+
+function getOrdersForPlatform(platformName) {
+  return state.processedOrders.filter(o => o.marketplace === platformName);
+}
+
+function renderPlatformDetail() {
+  const platformName = state.activePlatform;
+  if (!platformName) return;
+
+  const pInfo = state.platforms.find(p => p.name === platformName) || { name: platformName, user: "-", bg: "#5c1133", color: "#ffffff" };
+  const badge = document.getElementById("detail-platform-badge");
+  badge.textContent = pInfo.name;
+  badge.style.background = pInfo.bg;
+  badge.style.color = pInfo.color;
+  document.getElementById("detail-platform-user").textContent = pInfo.user ? `Responsável: ${pInfo.user}` : "";
+
+  const allOrders = getOrdersForPlatform(platformName);
+
+  // KPIs
+  let fat = 0, rec = 0, lucroL = 0, qtd = 0, lossCount = 0;
+  allOrders.forEach(o => {
+    fat += o.preco;
+    rec += o.recebido;
+    lucroL += o.lucroLiq;
+    qtd += o.unid;
+    if (o.lucroBruto < 0 || o.lucroLiq < 0) lossCount++;
+  });
+  const margem = fat > 0 ? lucroL / fat : 0;
+  const mClass = getMarginColorClass(margem);
+
+  document.getElementById("detail-kpis").innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Faturamento</div><div class="kpi-value">${formatBRL(fat)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Recebido</div><div class="kpi-value">${formatBRL(rec)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Lucro Líquido</div><div class="kpi-value ${lucroL < 0 ? "num-neg" : ""}">${formatBRL(lucroL)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Margem Média</div><div class="kpi-value"><span class="margin-badge ${mClass}">${formatPct(margem)}</span></div></div>
+    <div class="kpi-card"><div class="kpi-label">Unidades Vendidas</div><div class="kpi-value">${qtd}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Pedidos com Prejuízo</div><div class="kpi-value ${lossCount > 0 ? "num-neg" : ""}">${lossCount}</div></div>
+  `;
+
+  // Insights: Produtos mais vendidos, Produtos com prejuizo, Por tipo de entrega
+  const bySku = {};
+  const byDelivery = {};
+  allOrders.forEach(o => {
+    const sku = o.produto || "(Sem SKU)";
+    if (!bySku[sku]) bySku[sku] = { sku, qtd: 0, fat: 0, lucro: 0 };
+    bySku[sku].qtd += o.unid;
+    bySku[sku].fat += o.preco;
+    bySku[sku].lucro += o.lucroLiq;
+
+    const ent = o.entrega || "(Sem entrega)";
+    if (!byDelivery[ent]) byDelivery[ent] = { ent, qtd: 0, lucro: 0 };
+    byDelivery[ent].qtd += 1;
+    byDelivery[ent].lucro += o.lucroLiq;
+  });
+
+  const topProducts = Object.values(bySku).sort((a, b) => b.qtd - a.qtd).slice(0, 6);
+  const lossProducts = Object.values(bySku).filter(x => x.lucro < 0).sort((a, b) => a.lucro - b.lucro).slice(0, 6);
+  const deliveries = Object.values(byDelivery).sort((a, b) => b.qtd - a.qtd);
+
+  document.getElementById("insight-top-products").innerHTML = topProducts.length
+    ? topProducts.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span>${formatBRL(p.fat)}</span></div>`).join("")
+    : `<span class="muted">Nenhum pedido carregado para esta plataforma. Clique em "Recarregar da Planilha".</span>`;
+
+  document.getElementById("insight-loss-products").innerHTML = lossProducts.length
+    ? lossProducts.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span class="num-neg">${formatBRL(p.lucro)}</span></div>`).join("")
+    : `<span class="muted">Nenhum produto com prejuízo nesta plataforma.</span>`;
+
+  document.getElementById("insight-deliveries").innerHTML = deliveries.length
+    ? deliveries.map(d => `<div class="insight-item"><span><strong>${d.ent}</strong> (${d.qtd})</span><span class="${d.lucro < 0 ? "num-neg" : ""}">${formatBRL(d.lucro)}</span></div>`).join("")
+    : `<span class="muted">Sem dados de entrega.</span>`;
+
+  // Popula filtro de tipo de entrega
+  const delSelect = document.getElementById("detail-filter-delivery");
+  const curDel = delSelect.value;
+  delSelect.innerHTML = `<option value="">Todos os tipos de entrega</option>` +
+    deliveries.map(d => `<option value="${d.ent}">${d.ent} (${d.qtd})</option>`).join("");
+  delSelect.value = curDel;
+
+  renderDetailOrdersTable(allOrders);
+}
+
+function renderDetailOrdersTable(allOrders) {
+  const tbody = document.getElementById("detail-orders-tbody");
+  const search = document.getElementById("detail-filter-search").value.trim().toLowerCase();
+  const delivery = document.getElementById("detail-filter-delivery").value;
+  const onlyLoss = document.getElementById("detail-filter-loss").checked;
+  const onlyDup = document.getElementById("detail-filter-dup").checked;
+
+  let list = allOrders.filter(o => {
+    if (delivery && (o.entrega || "(Sem entrega)") !== delivery) return false;
+    if (onlyLoss && !(o.lucroBruto < 0 || o.lucroLiq < 0)) return false;
+    if (onlyDup && o.duplicado !== "X") return false;
+    if (search) {
+      const hay = `${o.pedido} ${o.produto} ${o.situacao || ""} ${o.entrega || ""}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  if (state.detailSortKey && state.detailSortDir) {
+    const dir = state.detailSortDir === "desc" ? -1 : 1;
+    const key = state.detailSortKey;
+    list = [...list].sort((a, b) => {
+      if (typeof a[key] === "number" || typeof b[key] === "number") {
+        return ((Number(a[key]) || 0) - (Number(b[key]) || 0)) * dir;
+      }
+      return String(a[key] || "").localeCompare(String(b[key] || ""), "pt-BR") * dir;
+    });
+  }
+
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="13" class="empty-cell">Nenhum pedido encontrado. Clique em "Recarregar da Planilha" para puxar da JBC_ELETRO_2027.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list.map(o => {
+    const globalIdx = state.processedOrders.indexOf(o);
+    return `
+      <tr class="${o.duplicado === "X" ? "row-dup" : ""}" data-order-idx="${globalIdx}">
+        <td style="text-align:center"><span class="dup-x">${o.duplicado || ""}</span></td>
+        <td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>
+        <td><input class="inline-edit" type="text" data-field="produto" value="${o.produto || ""}" /></td>
+        <td><input class="inline-edit num-input" type="number" step="0.01" data-field="preco" value="${Number(o.preco).toFixed(2)}" /></td>
+        <td><input class="inline-edit num-input" type="number" step="0.01" data-field="recebido" value="${Number(o.recebido).toFixed(2)}" /></td>
+        <td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>
+        <td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>
+        <td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>
+        <td><input class="inline-edit" type="text" data-field="p" value="${o.p || ""}" style="width:90px" /></td>
+        <td><code>${o.pedido || ""}</code></td>
+        <td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>
+        <td><input class="inline-edit" type="text" data-field="entrega" value="${o.entrega || ""}" /></td>
+        <td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>
+      </tr>
+    `;
+  }).join("");
+}
+
+// Ordenacao nas colunas da pagina de detalhes
+document.getElementById("detail-thead-row").addEventListener("click", e => {
+  const th = e.target.closest("th[data-sort]");
+  if (!th) return;
+  const key = th.dataset.sort;
+  if (state.detailSortKey !== key) {
+    state.detailSortKey = key;
+    state.detailSortDir = "desc";
+  } else if (state.detailSortDir === "desc") {
+    state.detailSortDir = "asc";
+  } else {
+    state.detailSortKey = null;
+    state.detailSortDir = null;
+  }
+
+  document.querySelectorAll("#detail-thead-row th .sort-icon").forEach(ic => { ic.textContent = "⇅"; });
+  if (state.detailSortKey) {
+    const icon = th.querySelector(".sort-icon");
+    if (icon) icon.textContent = state.detailSortDir === "desc" ? "▼" : "▲";
+  }
+  renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+});
+
+// Filtros da pagina de detalhes
+["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup"].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener(el.type === "text" ? "input" : "change", () => {
+    renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+  });
+});
+
+// Edicao inline -> recalcula regras e salva direto na planilha Google com barra de carregamento
+document.getElementById("detail-orders-tbody").addEventListener("change", e => {
+  const input = e.target.closest(".inline-edit");
+  if (!input) return;
+  const tr = input.closest("tr[data-order-idx]");
+  if (!tr) return;
+
+  const idx = Number(tr.dataset.orderIdx);
+  const order = state.processedOrders[idx];
+  if (!order) return;
+
+  const field = input.dataset.field;
+  const rawVal = input.value;
+  const isNum = field === "unid" || field === "preco" || field === "recebido";
+  const newVal = isNum ? parseNumber(rawVal) : rawVal.trim();
+
+  order[field] = newVal;
+
+  // Recalcula Lucro Bruto, Comissao, Lucro Liq e Margem
+  const custoUnit = order.produto ? (state.costMap[order.produto.toLowerCase()] || order.custoUnit || 0) : 0;
+  order.custoUnit = custoUnit;
+  order.lucroBruto = order.recebido - (order.unid * custoUnit);
+  order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+  order.lucroLiq = order.lucroBruto - order.comissao;
+  order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+
+  saveToLocalStorage();
+  renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+  renderPlatformDetail();
+
+  // Enfileira salvamento garantido na Planilha Google
+  queueOrderSaveToSheet(order, { [field]: newVal });
+});
+
+function queueOrderSaveToSheet(order, changes) {
+  if (!state.gasUrl) return;
+  state.pendingSaves++;
+  setSaveToast("saving", `Salvando alteração (${state.pendingSaves} pendente${state.pendingSaves > 1 ? "s" : ""})...`, 40);
+
+  state.saveQueue = state.saveQueue.then(async () => {
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "updateOrder",
+          sheet: "Jan",
+          rowIndex: order.rowIndex || 0,
+          pedido: order.pedido || "",
+          changes
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Falha ao gravar na planilha");
+      state.pendingSaves = Math.max(0, state.pendingSaves - 1);
+      if (state.pendingSaves === 0) {
+        setSaveToast("saved", "Alteração salva na planilha Google!");
+      } else {
+        setSaveToast("saving", `Salvando (${state.pendingSaves} restante${state.pendingSaves > 1 ? "s" : ""})...`, 70);
+      }
+    } catch (err) {
+      state.pendingSaves = Math.max(0, state.pendingSaves - 1);
+      setSaveToast("error", `Erro ao salvar: ${err.message}`);
+    }
+  });
+}
+
+// Exportar apenas a plataforma aberta
+document.getElementById("btn-detail-export").addEventListener("click", () => {
+  const list = getOrdersForPlatform(state.activePlatform);
+  if (!list.length) return;
+  const data = list.map(o => ({
+    Duplicado: o.duplicado,
+    Marketplace: o.marketplace,
+    Unid: o.unid,
+    Produto: o.produto,
+    Preço: +o.preco.toFixed(2),
+    Recebido: +o.recebido.toFixed(2),
+    "Lucro Bruto": +o.lucroBruto.toFixed(2),
+    Comissão: +o.comissao.toFixed(2),
+    "Lucro Liq": +o.lucroLiq.toFixed(2),
+    P: o.p || "",
+    Pedido: o.pedido,
+    Situação: o.situacao || "",
+    Entrega: o.entrega,
+    Margem: +o.margem.toFixed(4)
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, state.activePlatform.slice(0, 31));
+  XLSX.writeFile(wb, `${state.activePlatform.replace(/\s+/g, "_")}_JBC_ELETRO.xlsx`);
+});

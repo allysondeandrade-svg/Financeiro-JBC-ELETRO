@@ -34,9 +34,10 @@
           Exibindo dados de demonstração — importe suas planilhas na aba <strong>Importar Planilhas</strong>
         </div>
         <div class="toolbar-actions">
+          <button id="btn-sync-orders-sheet" class="btn btn-primary" title="Carregar pedidos direto da planilha JBC_ELETRO_2027">Sincronizar Planilha</button>
           <button id="btn-reset-cols" class="btn btn-secondary" title="Restaurar ordem padrão das colunas">Resetar Colunas</button>
           <button id="btn-load-demo" class="btn btn-secondary" title="Restaurar números de exemplo">Dados Exemplo</button>
-          <button id="btn-export-summary" class="btn btn-primary">Exportar Resumo (.xlsx)</button>
+          <button id="btn-export-summary" class="btn btn-secondary">Exportar Resumo (.xlsx)</button>
         </div>
       </div>
 
@@ -230,7 +231,96 @@
         </div>
       </div>
     </section>
+    <!-- ABA 5: DETALHES DA PLATAFORMA (AO CLICAR NA PLATAFORMA) -->
+    <section id="tab-platform-detail" class="tab-panel">
+      <div class="detail-header">
+        <button id="btn-back-marketplaces" class="btn btn-secondary" type="button">&larr; Voltar para Marketplaces</button>
+        <div class="detail-title-wrap">
+          <span id="detail-platform-badge" class="platform-badge">Plataforma</span>
+          <span id="detail-platform-user" class="muted"></span>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-detail-sync" class="btn btn-secondary" type="button">Recarregar da Planilha</button>
+          <button id="btn-detail-export" class="btn btn-primary" type="button">Exportar Plataforma (.xlsx)</button>
+        </div>
+      </div>
+
+      <!-- KPIs Rapidos -->
+      <div class="kpi-grid" id="detail-kpis"></div>
+
+      <!-- Painel de Tomada de Decisao -->
+      <div class="insights-grid">
+        <div class="insight-card">
+          <h3>Produtos Mais Vendidos</h3>
+          <div id="insight-top-products" class="insight-list"></div>
+        </div>
+        <div class="insight-card">
+          <h3>Produtos com Prejuízo</h3>
+          <div id="insight-loss-products" class="insight-list"></div>
+        </div>
+        <div class="insight-card">
+          <h3>Resumo por Tipo de Entrega</h3>
+          <div id="insight-deliveries" class="insight-list"></div>
+        </div>
+      </div>
+
+      <!-- Filtros da Plataforma -->
+      <div class="toolbar" style="margin-top:16px">
+        <div class="filters">
+          <input type="text" id="detail-filter-search" class="input" placeholder="Buscar pedido, SKU ou situação..." />
+          <select id="detail-filter-delivery" class="input">
+            <option value="">Todos os tipos de entrega</option>
+          </select>
+          <label class="checkbox-label">
+            <input type="checkbox" id="detail-filter-loss" />
+            Somente com prejuízo
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="detail-filter-dup" />
+            Somente duplicados (<span class="dup-x">X</span>)
+          </label>
+        </div>
+        <span class="muted">Clique em qualquer campo editável para alterar — salva direto na planilha Google.</span>
+      </div>
+
+      <!-- Tabela de Pedidos da Plataforma (Editavel + Ordenavel) -->
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="orders-table detail-orders-table">
+            <thead>
+              <tr id="detail-thead-row">
+                <th data-sort="duplicado">Dup <span class="sort-icon">⇅</span></th>
+                <th data-sort="unid">Unid <span class="sort-icon">⇅</span></th>
+                <th data-sort="produto">Produto (SKU) <span class="sort-icon">⇅</span></th>
+                <th data-sort="preco">Preço <span class="sort-icon">⇅</span></th>
+                <th data-sort="recebido">Recebido <span class="sort-icon">⇅</span></th>
+                <th data-sort="lucroBruto">Lucro Bruto <span class="sort-icon">⇅</span></th>
+                <th data-sort="comissao">Comissão <span class="sort-icon">⇅</span></th>
+                <th data-sort="lucroLiq">Lucro Liq <span class="sort-icon">⇅</span></th>
+                <th data-sort="p">P <span class="sort-icon">⇅</span></th>
+                <th data-sort="pedido">Pedido <span class="sort-icon">⇅</span></th>
+                <th data-sort="situacao">Situação <span class="sort-icon">⇅</span></th>
+                <th data-sort="entrega">Entrega <span class="sort-icon">⇅</span></th>
+                <th data-sort="margem">Margem <span class="sort-icon">⇅</span></th>
+              </tr>
+            </thead>
+            <tbody id="detail-orders-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Barra de carregamento/salvamento no canto inferior direito -->
+  <div id="save-toast" class="save-toast" hidden>
+    <div class="save-toast-header">
+      <span id="save-toast-icon" class="save-spinner"></span>
+      <span id="save-toast-text">Salvando alteração na planilha...</span>
+    </div>
+    <div class="save-progress-track">
+      <div id="save-progress-bar" class="save-progress-bar"></div>
+    </div>
+  </div>
 
   <!-- Pop-up de conclusao de tarefa -->
   <div id="app-popup-overlay" class="popup-overlay" hidden>
