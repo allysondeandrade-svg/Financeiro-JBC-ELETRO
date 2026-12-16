@@ -734,6 +734,11 @@ async function handleBulkFiles(fileList) {
           }
         }
         saveToLocalStorage();
+        const statusUp = document.getElementById("status-upseller");
+        if (statusUp) {
+          statusUp.textContent = `UpSeller em memória: ${Object.keys(state.upsellerMap).length} entregas salvas (não precisa subir de novo).`;
+          statusUp.classList.add("ok");
+        }
         state.bulkQueue.push({
           id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName: file.name,
@@ -767,6 +772,11 @@ async function handleBulkFiles(fileList) {
           count++;
         }
         saveToLocalStorage();
+        const statusSales = document.getElementById("status-sales");
+        if (statusSales) {
+          statusSales.textContent = `Oquesobra em memória: ${Object.keys(state.salesMap).length} pedidos salvos para PROCV (não precisa subir de novo).`;
+          statusSales.classList.add("ok");
+        }
         state.bulkQueue.push({
           id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName: file.name,
@@ -913,6 +923,10 @@ document.getElementById("btn-process").addEventListener("click", async () => {
         appendLog(`[Base] Custos carregados automaticamente da planilha Google (${Object.keys(state.costMap).length} SKUs).`);
       }
     } catch (_) {}
+  }
+
+  if (Object.keys(state.salesMap).length === 0) {
+    appendLog("[Aviso] Oquesobra ainda não está salvo na memória (0 pedidos). Suba a planilha ExportacaoDeVendasOquesobra uma vez para fazer o PROCV de SKU e LIQ MKT P.");
   }
 
   // Contagem de ocorrencias para regra de duplicidade (X vermelho)
@@ -1218,19 +1232,20 @@ document.getElementById("btn-export-orders").addEventListener("click", () => {
 // PERSISTENCIA E NAVEGACAO
 // =========================================================
 function saveToLocalStorage() {
-  try {
-    localStorage.setItem("jbc_processed_orders", JSON.stringify(state.processedOrders));
-    localStorage.setItem("jbc_users", JSON.stringify(state.users));
-    localStorage.setItem("jbc_platforms", JSON.stringify(state.platforms));
-    localStorage.setItem("jbc_column_order", JSON.stringify(state.columnOrder));
-    localStorage.setItem("jbc_detail_column_order", JSON.stringify(state.detailColumnOrder));
-    localStorage.setItem("jbc_detail_hidden_cols", JSON.stringify(state.detailHiddenCols));
-    localStorage.setItem("jbc_sku_list", JSON.stringify(state.skuList));
-    localStorage.setItem("jbc_cost_map", JSON.stringify(state.costMap));
-    localStorage.setItem("jbc_sales_map", JSON.stringify(state.salesMap));
-    localStorage.setItem("jbc_upseller_map", JSON.stringify(state.upsellerMap));
-    localStorage.setItem("jbc_gas_url", state.gasUrl);
-  } catch (_) {}
+  const safeSet = (key, val) => {
+    try { localStorage.setItem(key, val); } catch (_) {}
+  };
+  safeSet("jbc_users", JSON.stringify(state.users));
+  safeSet("jbc_platforms", JSON.stringify(state.platforms));
+  safeSet("jbc_column_order", JSON.stringify(state.columnOrder));
+  safeSet("jbc_detail_column_order", JSON.stringify(state.detailColumnOrder));
+  safeSet("jbc_detail_hidden_cols", JSON.stringify(state.detailHiddenCols));
+  safeSet("jbc_sku_list", JSON.stringify(state.skuList));
+  safeSet("jbc_cost_map", JSON.stringify(state.costMap));
+  safeSet("jbc_sales_map", JSON.stringify(state.salesMap));
+  safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
+  safeSet("jbc_gas_url", state.gasUrl);
+  safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
 }
 
 function loadFromLocalStorage() {
