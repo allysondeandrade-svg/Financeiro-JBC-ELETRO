@@ -575,6 +575,8 @@ async function handleBulkFiles(fileList) {
           });
         }
 
+        // Evita duplicar o mesmo arquivo na fila
+        state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
         state.bulkQueue.push({
           id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName: file.name,
@@ -1348,10 +1350,41 @@ document.getElementById("btn-load-demo").addEventListener("click", () => {
 
 document.getElementById("btn-clear-data").addEventListener("click", () => {
   state.processedOrders = [];
+  state.incomeRows = [];
+  state.bulkQueue = [];
+  state.existingOrders = new Set();
   state.usingDemo = true;
   localStorage.removeItem("jbc_processed_orders");
+  renderBulkQueue();
   refreshUI();
   appendLog("[Limpeza] Dados locais removidos.");
+});
+
+document.getElementById("btn-clear-sheet").addEventListener("click", async () => {
+  const sheet = state.activeMonth || "Dez26";
+  if (!confirm(`Tem certeza que deseja ZERAR todos os pedidos da aba "${sheet}" na planilha Google? (As fórmulas, checkboxes e tabela de custos serão preservados.)`)) {
+    return;
+  }
+  if (!state.gasUrl) return;
+  setSaveToast("saving", `Zerando aba ${sheet} na planilha Google...`, 50);
+  try {
+    const res = await fetch(state.gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "clearOrders", sheet })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao zerar aba");
+    state.processedOrders = [];
+    state.existingOrders = new Set();
+    saveToLocalStorage();
+    refreshUI();
+    setSaveToast("saved", `Aba ${data.sheet} zerada com sucesso!`);
+    showPopup("Planilha zerada!", `Os pedidos da aba "${data.sheet}" foram limpos mantendo todas as fórmulas e checkboxes.`);
+  } catch (err) {
+    setSaveToast("error", `Erro ao zerar: ${err.message}`);
+    showPopup("Erro ao zerar planilha", err.message, true);
+  }
 });
 
 document.getElementById("filter-search").addEventListener("input", renderOrdersTable);

@@ -370,6 +370,45 @@ function appendOrdersToSheet_(payload) {
   }
 }
 
+function clearOrdersInSheet_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheetName = payload.sheet || DEFAULT_ORDERS_SHEET;
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      return { ok: false, error: "Aba '" + sheetName + "' não encontrada na planilha." };
+    }
+
+    const values = sheet.getDataRange().getValues();
+    const headerInfo = findOrdersHeaderRow_(values);
+    if (!headerInfo) {
+      return { ok: false, error: "Cabeçalho não encontrado na aba " + sheetName };
+    }
+
+    const h = headerInfo.headers;
+    const col = function (name) { return h.indexOf(name); };
+    const startRow = headerInfo.rowIndex + 2; // 1-based primeira linha de dados
+    const numRows = sheet.getLastRow() - startRow + 1;
+
+    if (numRows > 0) {
+      // Limpa apenas colunas de entrada, preservando formulas (A, G, H, I, N), checkboxes (J) e custos (S:T)
+      ["marketplace", "produto", "preco", "recebido", "pedido", "situacao", "entrega"].forEach(function (key) {
+        var cIdx = col(key);
+        if (cIdx !== -1) {
+          sheet.getRange(startRow, cIdx + 1, numRows, 1).clearContent();
+        }
+      });
+    }
+
+    SpreadsheetApp.flush();
+    return { ok: true, sheet: sheetName, clearedRows: Math.max(0, numRows) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /**
  * GET:
  * - ?action=getOrders&sheet=Jan -> retorna pedidos e custos da aba mensal
@@ -494,6 +533,13 @@ function doPost(e) {
 
     if (payload.action === "appendOrders") {
       const result = appendOrdersToSheet_(payload);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (payload.action === "clearOrders") {
+      const result = clearOrdersInSheet_(payload);
       return ContentService
         .createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
