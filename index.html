@@ -294,6 +294,14 @@
           <span id="detail-platform-user" class="muted"></span>
         </div>
         <div class="toolbar-actions">
+          <div class="col-picker-wrap">
+            <button id="btn-detail-columns" class="btn btn-secondary" type="button">Colunas ▾</button>
+            <div id="detail-col-menu" class="col-picker-menu" hidden>
+              <div class="col-picker-title">Exibir / Ocultar Colunas</div>
+              <div id="detail-col-checkboxes" class="col-picker-list"></div>
+              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:8px">Restaurar Padrão</button>
+            </div>
+          </div>
           <button id="btn-detail-sync" class="btn btn-secondary" type="button">Recarregar da Planilha</button>
           <button id="btn-detail-export" class="btn btn-primary" type="button">Exportar Plataforma (.xlsx)</button>
         </div>
@@ -337,25 +345,13 @@
         <span class="muted">Clique em qualquer campo editável para alterar — salva direto na planilha Google.</span>
       </div>
 
-      <!-- Tabela de Pedidos da Plataforma (Editavel + Ordenavel) -->
+      <!-- Tabela de Pedidos da Plataforma (Editavel + Ordenavel + Colunas Arrastaveis) -->
       <div class="table-card">
         <div class="table-scroll">
           <table class="orders-table detail-orders-table">
             <thead>
               <tr id="detail-thead-row">
-                <th data-sort="duplicado">Dup <span class="sort-icon">⇅</span></th>
-                <th data-sort="unid">Unid <span class="sort-icon">⇅</span></th>
-                <th data-sort="produto">Produto (SKU) <span class="sort-icon">⇅</span></th>
-                <th data-sort="preco">Preço <span class="sort-icon">⇅</span></th>
-                <th data-sort="recebido">Recebido <span class="sort-icon">⇅</span></th>
-                <th data-sort="lucroBruto">Lucro Bruto <span class="sort-icon">⇅</span></th>
-                <th data-sort="comissao">Comissão <span class="sort-icon">⇅</span></th>
-                <th data-sort="lucroLiq">Lucro Liq <span class="sort-icon">⇅</span></th>
-                <th data-sort="p">P <span class="sort-icon">⇅</span></th>
-                <th data-sort="pedido">Pedido <span class="sort-icon">⇅</span></th>
-                <th data-sort="situacao">Situação <span class="sort-icon">⇅</span></th>
-                <th data-sort="entrega">Entrega <span class="sort-icon">⇅</span></th>
-                <th data-sort="margem">Margem <span class="sort-icon">⇅</span></th>
+                <!-- Preenchido dinamicamente via app.js -->
               </tr>
             </thead>
             <tbody id="detail-orders-tbody"></tbody>

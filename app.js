@@ -51,11 +51,29 @@ const DEFAULT_COLUMNS = [
   { key: "qtd", label: "Qtd", type: "number" }
 ];
 
+const DEFAULT_DETAIL_COLUMNS = [
+  { key: "duplicado", label: "Dup" },
+  { key: "unid", label: "Unid" },
+  { key: "produto", label: "Produto (SKU)" },
+  { key: "preco", label: "Preço" },
+  { key: "recebido", label: "Recebido" },
+  { key: "lucroBruto", label: "Lucro Bruto" },
+  { key: "comissao", label: "Comissão" },
+  { key: "lucroLiq", label: "Lucro Liq" },
+  { key: "p", label: "P" },
+  { key: "pedido", label: "Pedido" },
+  { key: "situacao", label: "Situação" },
+  { key: "entrega", label: "Entrega" },
+  { key: "margem", label: "Margem" }
+];
+
 // Estado da aplicacao
 const state = {
   users: [...DEFAULT_USERS],
   platforms: DEFAULT_PLATFORMS.map(p => ({ ...p })),
   columnOrder: DEFAULT_COLUMNS.map(c => c.key),
+  detailColumnOrder: DEFAULT_DETAIL_COLUMNS.map(c => c.key),
+  detailHiddenCols: [],
   sortKey: null,
   sortDir: null, // 'desc' | 'asc' | null
   activePlatform: null,
@@ -738,6 +756,8 @@ function saveToLocalStorage() {
     localStorage.setItem("jbc_users", JSON.stringify(state.users));
     localStorage.setItem("jbc_platforms", JSON.stringify(state.platforms));
     localStorage.setItem("jbc_column_order", JSON.stringify(state.columnOrder));
+    localStorage.setItem("jbc_detail_column_order", JSON.stringify(state.detailColumnOrder));
+    localStorage.setItem("jbc_detail_hidden_cols", JSON.stringify(state.detailHiddenCols));
     localStorage.setItem("jbc_gas_url", state.gasUrl);
   } catch (_) {}
 }
@@ -749,6 +769,20 @@ function loadFromLocalStorage() {
       const parsed = JSON.parse(savedCols);
       if (Array.isArray(parsed) && parsed.length === DEFAULT_COLUMNS.length) {
         state.columnOrder = parsed;
+      }
+    }
+    const savedDetailCols = localStorage.getItem("jbc_detail_column_order");
+    if (savedDetailCols) {
+      const parsed = JSON.parse(savedDetailCols);
+      if (Array.isArray(parsed) && parsed.length === DEFAULT_DETAIL_COLUMNS.length) {
+        state.detailColumnOrder = parsed;
+      }
+    }
+    const savedDetailHidden = localStorage.getItem("jbc_detail_hidden_cols");
+    if (savedDetailHidden) {
+      const parsed = JSON.parse(savedDetailHidden);
+      if (Array.isArray(parsed)) {
+        state.detailHiddenCols = parsed;
       }
     }
     const savedUsers = localStorage.getItem("jbc_users");
@@ -1248,8 +1282,99 @@ function renderPlatformDetail() {
   renderDetailOrdersTable(allOrders);
 }
 
+function getVisibleDetailColumns() {
+  const defMap = {};
+  DEFAULT_DETAIL_COLUMNS.forEach(c => { defMap[c.key] = c; });
+  const hiddenSet = new Set(state.detailHiddenCols);
+  return state.detailColumnOrder
+    .filter(k => !hiddenSet.has(k) && defMap[k])
+    .map(k => defMap[k]);
+}
+
+function renderDetailColumnPicker() {
+  const box = document.getElementById("detail-col-checkboxes");
+  if (!box) return;
+  const defMap = {};
+  DEFAULT_DETAIL_COLUMNS.forEach(c => { defMap[c.key] = c; });
+  const hiddenSet = new Set(state.detailHiddenCols);
+
+  box.innerHTML = state.detailColumnOrder
+    .map(k => {
+      const col = defMap[k];
+      if (!col) return "";
+      const checked = !hiddenSet.has(k) ? "checked" : "";
+      return `<label><input type="checkbox" data-toggle-detail-col="${k}" ${checked} /> ${col.label}</label>`;
+    })
+    .join("");
+}
+
 function renderDetailOrdersTable(allOrders) {
+  const theadRow = document.getElementById("detail-thead-row");
   const tbody = document.getElementById("detail-orders-tbody");
+  const visibleCols = getVisibleDetailColumns();
+
+  // Renderiza cabecalho arrastavel e clicavel para ordenar
+  theadRow.innerHTML = "";
+  let draggedDetailKey = null;
+
+  visibleCols.forEach(col => {
+    const th = document.createElement("th");
+    th.draggable = true;
+    th.dataset.sort = col.key;
+    th.title = "Clique para ordenar (maior/menor) ou arraste para mudar a ordem da coluna";
+
+    let arrow = "⇅";
+    if (state.detailSortKey === col.key) {
+      arrow = state.detailSortDir === "desc" ? "▼" : "▲";
+    }
+    th.innerHTML = `${col.label} <span class="sort-icon">${arrow}</span>`;
+
+    th.addEventListener("click", () => {
+      if (state.detailSortKey !== col.key) {
+        state.detailSortKey = col.key;
+        state.detailSortDir = "desc";
+      } else if (state.detailSortDir === "desc") {
+        state.detailSortDir = "asc";
+      } else {
+        state.detailSortKey = null;
+        state.detailSortDir = null;
+      }
+      renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+    });
+
+    th.addEventListener("dragstart", e => {
+      draggedDetailKey = col.key;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", col.key);
+    });
+    th.addEventListener("dragover", e => {
+      e.preventDefault();
+      th.classList.add("drag-over");
+    });
+    th.addEventListener("dragleave", () => {
+      th.classList.remove("drag-over");
+    });
+    th.addEventListener("drop", e => {
+      e.preventDefault();
+      th.classList.remove("drag-over");
+      const fromKey = draggedDetailKey || e.dataTransfer.getData("text/plain");
+      const toKey = col.key;
+      if (!fromKey || fromKey === toKey) return;
+      const fromIdx = state.detailColumnOrder.indexOf(fromKey);
+      const toIdx = state.detailColumnOrder.indexOf(toKey);
+      if (fromIdx === -1 || toIdx === -1) return;
+      state.detailColumnOrder.splice(fromIdx, 1);
+      state.detailColumnOrder.splice(toIdx, 0, fromKey);
+      saveToLocalStorage();
+      renderDetailColumnPicker();
+      renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+    });
+
+    theadRow.appendChild(th);
+  });
+
+  renderDetailColumnPicker();
+
   const search = document.getElementById("detail-filter-search").value.trim().toLowerCase();
   const delivery = document.getElementById("detail-filter-delivery").value;
   const onlyLoss = document.getElementById("detail-filter-loss").checked;
@@ -1278,52 +1403,88 @@ function renderDetailOrdersTable(allOrders) {
   }
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="13" class="empty-cell">Nenhum pedido encontrado. Clique em "Recarregar da Planilha" para puxar da JBC_ELETRO_2027.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${Math.max(1, visibleCols.length)}" class="empty-cell">Nenhum pedido encontrado. Clique em "Recarregar da Planilha" para puxar da JBC_ELETRO_2027.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = list.map(o => {
     const globalIdx = state.processedOrders.indexOf(o);
-    return `
-      <tr class="${o.duplicado === "X" ? "row-dup" : ""}" data-order-idx="${globalIdx}">
-        <td style="text-align:center"><span class="dup-x">${o.duplicado || ""}</span></td>
-        <td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>
-        <td><input class="inline-edit" type="text" data-field="produto" value="${o.produto || ""}" /></td>
-        <td><input class="inline-edit num-input" type="number" step="0.01" data-field="preco" value="${Number(o.preco).toFixed(2)}" /></td>
-        <td><input class="inline-edit num-input" type="number" step="0.01" data-field="recebido" value="${Number(o.recebido).toFixed(2)}" /></td>
-        <td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>
-        <td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>
-        <td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>
-        <td><input class="inline-edit" type="text" data-field="p" value="${o.p || ""}" style="width:90px" /></td>
-        <td><code>${o.pedido || ""}</code></td>
-        <td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>
-        <td><input class="inline-edit" type="text" data-field="entrega" value="${o.entrega || ""}" /></td>
-        <td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>
-      </tr>
-    `;
+    const cells = visibleCols.map(col => {
+      switch (col.key) {
+        case "duplicado":
+          return `<td style="text-align:center"><span class="dup-x">${o.duplicado || ""}</span></td>`;
+        case "unid":
+          return `<td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>`;
+        case "produto":
+          return `<td><input class="inline-edit" type="text" data-field="produto" value="${o.produto || ""}" /></td>`;
+        case "preco":
+          return `<td><input class="inline-edit num-input" type="number" step="0.01" data-field="preco" value="${Number(o.preco).toFixed(2)}" /></td>`;
+        case "recebido":
+          return `<td><input class="inline-edit num-input" type="number" step="0.01" data-field="recebido" value="${Number(o.recebido).toFixed(2)}" /></td>`;
+        case "lucroBruto":
+          return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>`;
+        case "comissao":
+          return `<td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>`;
+        case "lucroLiq":
+          return `<td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>`;
+        case "p":
+          return `<td><input class="inline-edit" type="text" data-field="p" value="${o.p || ""}" style="width:90px" /></td>`;
+        case "pedido":
+          return `<td><code>${o.pedido || ""}</code></td>`;
+        case "situacao":
+          return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
+        case "entrega":
+          return `<td><input class="inline-edit" type="text" data-field="entrega" value="${o.entrega || ""}" /></td>`;
+        case "margem":
+          return `<td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>`;
+        default:
+          return `<td></td>`;
+      }
+    }).join("");
+    return `<tr class="${o.duplicado === "X" ? "row-dup" : ""}" data-order-idx="${globalIdx}">${cells}</tr>`;
   }).join("");
 }
 
-// Ordenacao nas colunas da pagina de detalhes
-document.getElementById("detail-thead-row").addEventListener("click", e => {
-  const th = e.target.closest("th[data-sort]");
-  if (!th) return;
-  const key = th.dataset.sort;
-  if (state.detailSortKey !== key) {
-    state.detailSortKey = key;
-    state.detailSortDir = "desc";
-  } else if (state.detailSortDir === "desc") {
-    state.detailSortDir = "asc";
-  } else {
-    state.detailSortKey = null;
-    state.detailSortDir = null;
-  }
+// Menu Colunas (Exibir / Ocultar)
+document.getElementById("btn-detail-columns").addEventListener("click", e => {
+  e.stopPropagation();
+  const menu = document.getElementById("detail-col-menu");
+  menu.hidden = !menu.hidden;
+});
 
-  document.querySelectorAll("#detail-thead-row th .sort-icon").forEach(ic => { ic.textContent = "⇅"; });
-  if (state.detailSortKey) {
-    const icon = th.querySelector(".sort-icon");
-    if (icon) icon.textContent = state.detailSortDir === "desc" ? "▼" : "▲";
+document.addEventListener("click", e => {
+  const menu = document.getElementById("detail-col-menu");
+  if (menu && !menu.hidden && !e.target.closest(".col-picker-wrap")) {
+    menu.hidden = true;
   }
+});
+
+document.getElementById("detail-col-checkboxes").addEventListener("change", e => {
+  const cb = e.target.closest("[data-toggle-detail-col]");
+  if (!cb) return;
+  const key = cb.dataset.toggleDetailCol;
+  const hiddenSet = new Set(state.detailHiddenCols);
+  if (cb.checked) {
+    hiddenSet.delete(key);
+  } else {
+    // Garante pelo menos 1 coluna visivel
+    if (DEFAULT_DETAIL_COLUMNS.length - hiddenSet.size <= 1) {
+      cb.checked = true;
+      return;
+    }
+    hiddenSet.add(key);
+  }
+  state.detailHiddenCols = Array.from(hiddenSet);
+  saveToLocalStorage();
+  renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+});
+
+document.getElementById("btn-detail-reset-cols").addEventListener("click", () => {
+  state.detailColumnOrder = DEFAULT_DETAIL_COLUMNS.map(c => c.key);
+  state.detailHiddenCols = [];
+  state.detailSortKey = null;
+  state.detailSortDir = null;
+  saveToLocalStorage();
   renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
 });
 
