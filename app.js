@@ -95,7 +95,8 @@ const state = {
   existingOrders: new Set(),
   incomeRows: [],
   bulkQueue: [],      // [{ id, fileName, type, platform, rows, count }]
-  salesMap: {},       // { cod_pedido: { sku, loja } }
+  salesMap: {},       // { cod_pedido: { sku, loja, liqMkt } }
+  upsellerMap: {},    // { cod_pedido: metodo_envio }
   processedOrders: [],
   usingDemo: true
 };
@@ -459,6 +460,40 @@ if (fileReturnsEl) {
   });
 }
 
+// 1.5. UpSeller (Export_Order... -> PROCV Metodo de Envio)
+document.getElementById("file-upseller").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById("status-upseller");
+  try {
+    const wb = await readWorkbook(file);
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    const headerInfo = findHeaderRow(rows, ["ndepedidodaplataforma", "metododeenvio"]);
+    if (!headerInfo) {
+      throw new Error("Cabeçalhos 'Nº de Pedido da Plataforma' e 'Método de Envio' não encontrados.");
+    }
+    const h = headerInfo.headers;
+    const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
+    const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
+    let count = 0;
+    for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
+      const ped = cleanOrderId(rows[r][idxPed]);
+      const env = String(rows[r][idxEnv] || "").trim();
+      if (ped && env) {
+        state.upsellerMap[ped] = env;
+        count++;
+      }
+    }
+    saveToLocalStorage();
+    statusEl.textContent = `UpSeller carregado e salvo: ${count} entregas indexadas.`;
+    statusEl.classList.add("ok");
+    appendLog(`[UpSeller] ${file.name} carregada e salva (${count} entregas).`);
+  } catch (err) {
+    statusEl.textContent = `Erro ao ler UpSeller: ${err.message}`;
+  }
+});
+
 // 2. Vendas Plataforma (aceita multiplos arquivos: Shopee JBC, Shopee Jeremias, etc.)
 document.getElementById("file-income").addEventListener("change", async e => {
   const files = Array.from(e.target.files || []);
@@ -627,6 +662,34 @@ async function handleBulkFiles(fileList) {
           count: parsed.length
         });
         appendLog(`[Massa] ${file.name} -> Amazon (${detectedPlatform || "Amazon JBC"}) com ${parsed.length} pedidos.`);
+        continue;
+      }
+
+      // 1.8) Verifica se e Planilha UpSeller (Export_Order... -> Metodo de Envio)
+      const upsellerHeader = findHeaderRow(firstSheetRows, ["ndepedidodaplataforma", "metododeenvio"]);
+      if (upsellerHeader) {
+        const h = upsellerHeader.headers;
+        const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
+        const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
+        let count = 0;
+        for (let r = upsellerHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
+          const ped = cleanOrderId(firstSheetRows[r][idxPed]);
+          const env = String(firstSheetRows[r][idxEnv] || "").trim();
+          if (ped && env) {
+            state.upsellerMap[ped] = env;
+            count++;
+          }
+        }
+        saveToLocalStorage();
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "sales",
+          platform: "UpSeller (Entregas)",
+          rows: [],
+          count
+        });
+        appendLog(`[Massa] ${file.name} -> UpSeller salvo em memória (${count} entregas).`);
         continue;
       }
 
@@ -837,6 +900,10 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // Margem (N) = I / E
     const margem = r.preco > 0 ? lucroLiq / r.preco : 0;
 
+    // Se o pedido existir no UpSeller e a entrega vier vazia ou generica ("Amazon"), puxa o Metodo de Envio do UpSeller
+    const upsellerEntrega = state.upsellerMap[r.pedido] || "";
+    const entregaFinal = (!r.entrega || r.entrega === "Amazon") && upsellerEntrega ? upsellerEntrega : (r.entrega || upsellerEntrega);
+
     return {
       duplicado: isDup ? "X" : "",
       marketplace,
@@ -851,7 +918,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       p: "NÃO PAGO",
       pedido: r.pedido,
       situacao: r.situacao || "",
-      entrega: r.entrega,
+      entrega: entregaFinal,
       margem
     };
   });
@@ -1108,6 +1175,7 @@ function saveToLocalStorage() {
     localStorage.setItem("jbc_sku_list", JSON.stringify(state.skuList));
     localStorage.setItem("jbc_cost_map", JSON.stringify(state.costMap));
     localStorage.setItem("jbc_sales_map", JSON.stringify(state.salesMap));
+    localStorage.setItem("jbc_upseller_map", JSON.stringify(state.upsellerMap));
     localStorage.setItem("jbc_gas_url", state.gasUrl);
   } catch (_) {}
 }
@@ -1155,6 +1223,19 @@ function loadFromLocalStorage() {
         if (statusSales && count > 0) {
           statusSales.textContent = `Oquesobra em memória: ${count} pedidos salvos para PROCV (não precisa subir de novo).`;
           statusSales.classList.add("ok");
+        }
+      }
+    }
+    const savedUpseller = localStorage.getItem("jbc_upseller_map");
+    if (savedUpseller) {
+      const parsed = JSON.parse(savedUpseller);
+      if (parsed && typeof parsed === "object") {
+        state.upsellerMap = parsed;
+        const count = Object.keys(state.upsellerMap).length;
+        const statusUp = document.getElementById("status-upseller");
+        if (statusUp && count > 0) {
+          statusUp.textContent = `UpSeller em memória: ${count} entregas salvas (não precisa subir de novo).`;
+          statusUp.classList.add("ok");
         }
       }
     }

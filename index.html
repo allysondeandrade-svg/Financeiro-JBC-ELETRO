@@ -273,9 +273,20 @@
         </div>
 
         <div class="upload-card">
-          <div class="step-tag">2. Vendas Plataforma</div>
-          <h2>Shopee JBC, Shopee Jeremias, etc.</h2>
-          <p>Selecione uma ou várias planilhas de vendas das plataformas. Identifica a plataforma pelo nome do arquivo e cruza com o <strong>Oquesobra</strong>.</p>
+          <div class="step-tag">2. UpSeller (Entregas)</div>
+          <h2>Export_Order... (.xlsx / .csv)</h2>
+          <p>Cruza <em>Nº de Pedido da Plataforma</em> para preencher automaticamente o <strong>Método de Envio</strong> (<code>DBA</code>, <code>FBA</code>, <code>Full</code>, <code>Flex</code>, etc.). Fica salvo na memória.</p>
+          <label class="file-drop">
+            <input type="file" id="file-upseller" accept=".xlsx,.xls,.csv" />
+            <span>Selecionar UpSeller (.xlsx / .csv)</span>
+          </label>
+          <div class="upload-status" id="status-upseller">Nenhum arquivo carregado</div>
+        </div>
+
+        <div class="upload-card">
+          <div class="step-tag">3. Vendas Plataforma</div>
+          <h2>Shopee JBC, Amazon JBC, etc.</h2>
+          <p>Selecione uma ou várias planilhas de vendas das plataformas. Identifica a plataforma pelo nome do arquivo e cruza com <strong>Oquesobra</strong> e <strong>UpSeller</strong>.</p>
           <label class="file-drop">
             <input type="file" id="file-income" accept=".xlsx,.xls,.csv" multiple />
             <span>Selecionar Vendas Plataforma (.xlsx / .csv)</span>
@@ -284,7 +295,7 @@
         </div>
 
         <div class="upload-card">
-          <div class="step-tag">3. Devolução</div>
+          <div class="step-tag">4. Devolução</div>
           <h2>Planilha de Devoluções</h2>
           <p>Carregue as planilhas de devolução para cruzar com os pedidos e abater/marcar os estornos.</p>
           <label class="file-drop">
