@@ -1244,6 +1244,35 @@ body {
   color: #15803d;
 }
 
+/* Seletor de Cor Principal */
+.theme-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.theme-presets {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #cbd5e1;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.theme-dot:hover {
+  transform: scale(1.15);
+}
+
+
 
 
 

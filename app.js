@@ -2370,8 +2370,49 @@ document.getElementById("compare-months-tbody").addEventListener("click", e => {
 });
 
 // =========================================================
+// COR PRINCIPAL DO APLICATIVO
+// =========================================================
+const DEFAULT_THEME_COLOR = "#5c1133";
+
+function lightenHex(hex, amount = 28) {
+  const clean = String(hex || DEFAULT_THEME_COLOR).replace("#", "");
+  if (clean.length !== 6) return "#7a1745";
+  const r = Math.min(255, parseInt(clean.slice(0, 2), 16) + amount);
+  const g = Math.min(255, parseInt(clean.slice(2, 4), 16) + amount);
+  const b = Math.min(255, parseInt(clean.slice(4, 6), 16) + amount);
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
+
+function applyThemeColor(hex, save = true) {
+  const color = hex || DEFAULT_THEME_COLOR;
+  document.documentElement.style.setProperty("--wine-dark", color);
+  document.documentElement.style.setProperty("--wine-mid", lightenHex(color, 26));
+  const input = document.getElementById("input-theme-color");
+  if (input) input.value = color;
+  if (save) {
+    try { localStorage.setItem("jbc_theme_color", color); } catch (_) {}
+  }
+}
+
+document.getElementById("input-theme-color").addEventListener("input", e => {
+  applyThemeColor(e.target.value, true);
+});
+
+document.getElementById("theme-presets").addEventListener("click", e => {
+  const btn = e.target.closest("[data-theme-color]");
+  if (!btn) return;
+  applyThemeColor(btn.dataset.themeColor, true);
+});
+
+document.getElementById("btn-reset-theme").addEventListener("click", () => {
+  applyThemeColor(DEFAULT_THEME_COLOR, true);
+});
+
+// =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
+const savedTheme = localStorage.getItem("jbc_theme_color");
+if (savedTheme) applyThemeColor(savedTheme, false);
 const savedMonth = localStorage.getItem("jbc_active_month");
 if (savedMonth && MONTH_MAP[savedMonth]) {
   state.activeMonth = savedMonth;
