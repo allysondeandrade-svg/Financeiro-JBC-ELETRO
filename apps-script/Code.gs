@@ -387,6 +387,13 @@ function appendOrdersToSheet_(payload) {
     var startRow = lastDataRow + 1;
     var count = orders.length;
 
+    // Mapa de SKUs validos da Coluna S (indice 18) para respeitar a validacao de dados da Coluna D
+    const validSkuMap = {};
+    for (var sRow = 0; sRow < values.length; sRow++) {
+      var sVal = String(values[sRow][18] || "").trim();
+      if (sVal) validSkuMap[sVal.toLowerCase()] = sVal;
+    }
+
     // Grava apenas as colunas de entrada por cabecalho, preservando formulas (A, G, H, I, N) e checkboxes (J)
     function writeCol_(colIdx, getter) {
       if (colIdx === -1) return;
@@ -396,7 +403,11 @@ function appendOrdersToSheet_(payload) {
 
     writeCol_(idxMkt, function (o) { return o.marketplace || ""; });
     writeCol_(idxUnid, function (o) { return Number(o.unid) || 1; });
-    writeCol_(idxProd, function (o) { return o.produto === "(SKU não encontrado)" ? "" : (o.produto || ""); });
+    writeCol_(idxProd, function (o) {
+      var p = String(o.produto || "").trim();
+      if (!p || p === "(SKU não encontrado)") return "";
+      return validSkuMap[p.toLowerCase()] || "";
+    });
     writeCol_(idxPreco, function (o) { return Number(o.preco) || 0; });
     writeCol_(idxRec, function (o) { return Number(o.recebido) || 0; });
     writeCol_(idxPed, function (o) { return String(o.pedido || ""); });

@@ -97,7 +97,7 @@ const state = {
   bulkQueue: [],      // [{ id, fileName, type, platform, rows, count }]
   salesMap: {},       // { cod_pedido: { sku, loja, liqMkt } }
   upsellerMap: {},    // { cod_pedido: metodo_envio }
-  platformSkuOrders: new Set(), // pedidos cujo SKU veio da propria plataforma (ex: PRODUCT_SKU do ML)
+  platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   processedOrders: [],
   usingDemo: true
 };
@@ -967,7 +967,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     if (!sku && r.fallbackSku) {
       sku = r.fallbackSku;
       skuFromPlatform = true;
-      state.platformSkuOrders.add(r.pedido);
+      state.platformSkuHints[r.pedido] = r.fallbackSku;
     }
     const marketplace = (sale && sale.loja) ? sale.loja : (r.sourcePlatform || "Shopee JBC");
     if (sku) skuMatched++;
@@ -1273,7 +1273,7 @@ function saveToLocalStorage() {
   safeSet("jbc_cost_map", JSON.stringify(state.costMap));
   safeSet("jbc_sales_map", JSON.stringify(state.salesMap));
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
-  safeSet("jbc_platform_sku_orders", JSON.stringify([...state.platformSkuOrders]));
+  safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
 }
@@ -1337,10 +1337,10 @@ function loadFromLocalStorage() {
         }
       }
     }
-    const savedPlatSkus = localStorage.getItem("jbc_platform_sku_orders");
-    if (savedPlatSkus) {
-      const parsed = JSON.parse(savedPlatSkus);
-      if (Array.isArray(parsed)) state.platformSkuOrders = new Set(parsed);
+    const savedPlatHints = localStorage.getItem("jbc_platform_sku_hints");
+    if (savedPlatHints) {
+      const parsed = JSON.parse(savedPlatHints);
+      if (parsed && typeof parsed === "object") state.platformSkuHints = parsed;
     }
     const savedUsers = localStorage.getItem("jbc_users");
     if (savedUsers) {
@@ -2050,11 +2050,14 @@ function renderDetailOrdersTable(allOrders) {
         case "unid":
           return `<td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>`;
         case "produto": {
-          const fromPlat = o.skuFromPlatform || state.platformSkuOrders.has(o.pedido);
+          const hintSku = state.platformSkuHints[o.pedido] || "";
+          const isEmpty = !o.produto || o.produto === "(SKU não encontrado)";
+          const displaySku = isEmpty && hintSku ? hintSku : (o.produto || "");
+          const fromPlat = Boolean(o.skuFromPlatform || (isEmpty && hintSku));
           const badge = fromPlat
             ? `<span class="sku-platform-badge" title="SKU Importado da plataforma">!</span>`
             : "";
-          return `<td><div class="sku-cell-wrap"><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${o.produto || ""}" placeholder="Digite um SKU..." />${badge}</div></td>`;
+          return `<td><div class="sku-cell-wrap"><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${displaySku}" placeholder="Digite um SKU..." />${badge}</div></td>`;
         }
         case "preco":
           return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
