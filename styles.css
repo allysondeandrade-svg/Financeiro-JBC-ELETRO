@@ -807,8 +807,8 @@ body {
 }
 
 .inline-edit.num-input {
-  width: 82px;
-  text-align: right;
+  width: 96px;
+  text-align: left;
 }
 
 .inline-edit.small-input {
