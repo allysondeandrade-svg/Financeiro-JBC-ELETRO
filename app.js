@@ -1793,6 +1793,259 @@ function renderOverviewPage() {
       }
     }
   });
+
+  // Renderiza os 5 blocos executivos da planilha no Resumo Geral
+  renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroL);
+}
+
+const DEFAULT_DESPESAS_FIXAS = [
+  { nome: "Aluguel Galpão", valor: 1520.0 },
+  { nome: "Aluguel Escritório", valor: 1275.0 },
+  { nome: "Água e Luz", valor: 150.0 },
+  { nome: "Pró-labore", valor: 10000.0 },
+  { nome: "Salário Johnathan", valor: 1300.0 },
+  { nome: "Salário Izabela", valor: 800.0 },
+  { nome: "ERP", valor: 383.0 },
+  { nome: "O que Sobra", valor: 150.0 },
+  { nome: "Contador", valor: 750.0 }
+];
+
+const DEFAULT_DESPESAS_PONTUAIS = [
+  { nome: "Bolha", valor: 689.0 }
+];
+
+const DEFAULT_PREJUIZOS_LISTA = [
+  { nome: "Vidro", valor: 50.0 }
+];
+
+const DEFAULT_M10_TRAFEGO = [
+  { name: "Mercado Livre JBC", pedidos: 0, m10: 54.79, trafego: 182.92, prej: 0 },
+  { name: "Mercado Livre Jeremias", pedidos: 0, m10: 67.86, trafego: 0, prej: 0 },
+  { name: "Mercado Livre Izabela", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Shopee JBC", pedidos: 0, m10: 389.61, trafego: 131.52, prej: 0 },
+  { name: "Shopee Allyson", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Shopee Izabela", pedidos: 0, m10: 99.90, trafego: 0, prej: 0 },
+  { name: "Shopee Jeremias", pedidos: 0, m10: 39.96, trafego: 0, prej: 0 },
+  { name: "Shopee Johnathan", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Amazon JBC", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Amazon Allyson", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Amazon Jeremias", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Magalu JBC", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
+  { name: "Magalu Jeremias", pedidos: 0, m10: 0, trafego: 0, prej: 0 }
+];
+
+const DISPUTE_REASONS = [
+  { motivo: "Extraviado Pago", win: true, demoVal: 46.33, demoQtd: 1 },
+  { motivo: "Disputa Ganha", win: true, demoVal: 743.89, demoQtd: 2 },
+  { motivo: "Avariado Não Pago", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Canc s/ Motivo Exato", win: false, demoVal: -856.51, demoQtd: 9 },
+  { motivo: "Extraviado Não Pago", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Falha na Entrega", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Faltando Itens", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Mudou de Ideia", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Não Abrimos Disputa", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Não Enviado", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Produto com Defeito", win: false, demoVal: 0, demoQtd: 0 },
+  { motivo: "Produto Errado", win: false, demoVal: 0, demoQtd: 0 }
+];
+
+function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
+  // 1. RESUMO MENSAL
+  const despFixa = DEFAULT_DESPESAS_FIXAS.reduce((a, b) => a + b.valor, 0);
+  const despPontual = 1779.90;
+  const retiradaFabrica = 178.00;
+  const entregaLocal = 1155.00;
+  const uberJonata = 100.00;
+  const prejuizoExtra = 212.00;
+  const juros = 1578.09;
+
+  // Calcula dinamicamente se houver pedidos carregados
+  const cancelamento = orders.length
+    ? orders.filter(o => String(o.situacao || "").toLowerCase().includes("canc")).reduce((a, o) => a + o.lucroLiq, 0)
+    : -1418.27;
+  const lucroNegativo = orders.length
+    ? orders.filter(o => o.lucroLiq < 0).reduce((a, o) => a + o.lucroLiq, 0)
+    : -925.02;
+  const disputaGanha = orders.length
+    ? orders.filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha")).reduce((a, o) => a + o.recebido, 0)
+    : 743.89;
+  const outros = 0;
+
+  const totalDespesas = despFixa + despPontual + retiradaFabrica + entregaLocal + uberJonata + prejuizoExtra + juros;
+  const lucroLiqFinal = totalLucroMkt - totalDespesas + disputaGanha + outros;
+  const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
+
+  document.getElementById("table-resumo-mensal").innerHTML = `
+    <thead>
+      <tr><th colspan="2" class="exec-th-teal">RESUMO MENSAL</th></tr>
+      <tr><th class="exec-sub-teal">Critério</th><th class="exec-sub-teal">Valor</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="exec-label">Faturamento</td><td class="exec-val">${formatBRL(totalFat)}</td></tr>
+      <tr class="exec-highlight"><td>Lucro Bruto</td><td>${formatBRL(totalLucroMkt)}</td></tr>
+      <tr><th colspan="2" class="exec-th-teal" style="font-size:12.5px">DESPESAS E PREJUÍZOS</th></tr>
+      <tr><td class="exec-label">Despesa Fixa</td><td class="exec-val">${formatBRL(despFixa)}</td></tr>
+      <tr><td class="exec-label">Despesa Pontual</td><td class="exec-val">${formatBRL(despPontual)}</td></tr>
+      <tr><td class="exec-label">Retirada Fábrica</td><td class="exec-val">${formatBRL(retiradaFabrica)}</td></tr>
+      <tr><td class="exec-label">Entrega Local</td><td class="exec-val">${formatBRL(entregaLocal)}</td></tr>
+      <tr><td class="exec-label">Uber Jonata</td><td class="exec-val">${formatBRL(uberJonata)}</td></tr>
+      <tr><td class="exec-label">Prejuízo</td><td class="exec-val">${formatBRL(prejuizoExtra)}</td></tr>
+      <tr><td class="exec-label">Juros</td><td class="exec-val">${formatBRL(juros)}</td></tr>
+      <tr><td class="exec-label">Cancelamento</td><td class="exec-val ${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</td></tr>
+      <tr><td class="exec-label">Lucro Negativo</td><td class="exec-val ${lucroNegativo < 0 ? "num-neg" : ""}">${formatBRL(lucroNegativo)}</td></tr>
+      <tr><td class="exec-label">Disputa Ganha</td><td class="exec-val">${formatBRL(disputaGanha)}</td></tr>
+      <tr><td class="exec-label">Outros</td><td class="exec-val">${formatBRL(outros)}</td></tr>
+      <tr class="exec-highlight"><td>Lucro Líquido</td><td class="${lucroLiqFinal < 0 ? "num-neg" : ""}">${formatBRL(lucroLiqFinal)}</td></tr>
+      <tr class="exec-highlight"><td>Margem Líquida</td><td><span class="margin-badge ${getMarginColorClass(margemLiqFinal)}">${formatPct(margemLiqFinal)}</span></td></tr>
+    </tbody>
+  `;
+
+  // 2. SALARIO VENDEDORES (soma de comissao por usuario responsavel)
+  const userByPlat = {};
+  state.platforms.forEach(p => { userByPlat[p.name] = p.user || "Allyson"; });
+  const comByUser = {};
+  state.users.forEach(u => { comByUser[u] = 0; });
+  summaryRows.forEach(r => {
+    const u = userByPlat[r.name] || "Allyson";
+    comByUser[u] = (comByUser[u] || 0) + (r.comissao || 0);
+  });
+
+  document.getElementById("table-salario-vendedores").innerHTML = `
+    <thead>
+      <tr><th colspan="2" class="exec-th-teal">SALÁRIO VENDEDORES</th></tr>
+      <tr><th class="exec-sub-teal">Critério</th><th class="exec-sub-teal">Valor</th></tr>
+    </thead>
+    <tbody>
+      ${Object.entries(comByUser).map(([u, v]) => `
+        <tr><td class="exec-label">${u}</td><td class="exec-val ${v < 0 ? "num-neg" : ""}">${formatBRL(v)}</td></tr>
+      `).join("")}
+    </tbody>
+  `;
+
+  // 3. DISPUTAS
+  const disputeRows = DISPUTE_REASONS.map(d => {
+    if (!orders.length) {
+      return { ...d, val: d.demoVal, qtd: d.demoQtd };
+    }
+    const normMotivo = normalizeHeader(d.motivo);
+    const matched = orders.filter(o => normalizeHeader(o.situacao) === normMotivo);
+    const val = matched.reduce((a, o) => a + (d.win ? o.recebido : o.lucroLiq), 0);
+    return { ...d, val, qtd: matched.length };
+  });
+
+  document.getElementById("table-disputas").innerHTML = `
+    <thead>
+      <tr><th colspan="3" class="exec-th-red">DISPUTAS</th></tr>
+      <tr><th class="exec-sub-red">Motivo</th><th class="exec-sub-red">Valor</th><th class="exec-sub-red">Qtd</th></tr>
+    </thead>
+    <tbody>
+      ${disputeRows.map(d => `
+        <tr>
+          <td class="${d.win ? "exec-dispute-win" : "exec-dispute-loss"}">${d.motivo}</td>
+          <td class="exec-val ${d.val < 0 ? "num-neg" : ""}">${formatBRL(d.val)}</td>
+          <td class="exec-val">${d.qtd}</td>
+        </tr>
+      `).join("")}
+    </tbody>
+  `;
+
+  // 4. DESPESAS FIXAS | DESPESAS PONTUAIS | PREJUIZOS
+  const maxDespRows = Math.max(DEFAULT_DESPESAS_FIXAS.length, DEFAULT_DESPESAS_PONTUAIS.length, DEFAULT_PREJUIZOS_LISTA.length);
+  const totFixa = DEFAULT_DESPESAS_FIXAS.reduce((a, b) => a + b.valor, 0);
+  const totPont = DEFAULT_DESPESAS_PONTUAIS.reduce((a, b) => a + b.valor, 0);
+  const totPrej = DEFAULT_PREJUIZOS_LISTA.reduce((a, b) => a + b.valor, 0);
+
+  let despBody = "";
+  for (let i = 0; i < maxDespRows; i++) {
+    const f = DEFAULT_DESPESAS_FIXAS[i];
+    const p = DEFAULT_DESPESAS_PONTUAIS[i];
+    const j = DEFAULT_PREJUIZOS_LISTA[i];
+    despBody += `
+      <tr>
+        <td class="exec-label">${f ? f.nome : ""}</td>
+        <td class="exec-val">${f ? formatBRL(f.valor) : ""}</td>
+        <td class="exec-label">${p ? p.nome : ""}</td>
+        <td class="exec-val">${p ? formatBRL(p.valor) : formatBRL(0)}</td>
+        <td class="exec-label">${j ? j.nome : ""}</td>
+        <td class="exec-val">${j ? formatBRL(j.valor) : ""}</td>
+      </tr>
+    `;
+  }
+
+  document.getElementById("table-despesas-detalhe").innerHTML = `
+    <thead>
+      <tr>
+        <th colspan="2" class="exec-th-teal">Despesas Fixas</th>
+        <th colspan="2" class="exec-th-teal">Despesas Pontuais</th>
+        <th colspan="2" class="exec-th-teal">Prejuízos</th>
+      </tr>
+      <tr>
+        <th class="exec-sub-teal">Nome</th><th class="exec-sub-teal">Valor</th>
+        <th class="exec-sub-teal">Nome</th><th class="exec-sub-teal">Valor</th>
+        <th class="exec-sub-teal">Nome</th><th class="exec-sub-teal">Valor</th>
+      </tr>
+    </thead>
+    <tbody>${despBody}</tbody>
+    <tfoot>
+      <tr>
+        <th class="exec-sub-teal">TOTAL</th><th class="exec-sub-teal">${formatBRL(totFixa)}</th>
+        <th class="exec-sub-teal">TOTAL</th><th class="exec-sub-teal">${formatBRL(totPont)}</th>
+        <th class="exec-sub-teal">TOTAL</th><th class="exec-sub-teal">${formatBRL(totPrej)}</th>
+      </tr>
+    </tfoot>
+  `;
+
+  // 5. M10 ENTREGAS | TRAFEGO | PREJUIZOS
+  const styleMap = {};
+  state.platforms.forEach(p => { styleMap[p.name] = p; });
+  let totM10 = 0, totTraf = 0, totPrejM = 0, totPedM10 = 0;
+
+  const m10Body = DEFAULT_M10_TRAFEGO.map(r => {
+    const st = styleMap[r.name] || { bg: "#374151", color: "#ffffff" };
+    totPedM10 += r.pedidos;
+    totM10 += r.m10;
+    totTraf += r.trafego;
+    totPrejM += r.prej;
+    return `
+      <tr>
+        <td style="background:${st.bg};color:${st.color};font-weight:600">${r.name}</td>
+        <td class="exec-val">${r.pedidos}</td>
+        <td class="exec-val">${formatBRL(r.m10)}</td>
+        <td class="exec-val">${formatBRL(r.trafego)}</td>
+        <td class="exec-val">${formatBRL(r.prej)}</td>
+        <td class="exec-val"></td>
+      </tr>
+    `;
+  }).join("");
+
+  document.getElementById("table-m10-trafego").innerHTML = `
+    <thead>
+      <tr>
+        <th colspan="3" class="exec-th-green">M10 ENTREGAS</th>
+        <th class="exec-th-purple">TRÁFEGO</th>
+        <th colspan="2" class="exec-th-red">PREJUÍZOS</th>
+      </tr>
+      <tr>
+        <th class="exec-sub-green">Plataforma</th>
+        <th class="exec-sub-green">Pedidos</th>
+        <th class="exec-sub-green">Valor</th>
+        <th class="exec-sub-purple">Valor</th>
+        <th class="exec-sub-red">Valor</th>
+        <th class="exec-sub-red">Nome</th>
+      </tr>
+    </thead>
+    <tbody>${m10Body}</tbody>
+    <tfoot>
+      <tr>
+        <th class="exec-sub-green">TOTAL</th>
+        <th class="exec-sub-green">${totPedM10}</th>
+        <th class="exec-sub-green">${formatBRL(totM10)}</th>
+        <th class="exec-sub-purple">${formatBRL(totTraf)}</th>
+        <th class="exec-sub-red">${formatBRL(totPrejM)}</th>
+        <th class="exec-sub-red">${formatBRL(0)}</th>
+      </tr>
+    </tfoot>
+  `;
 }
 
 // Copiar codigo do pedido (funciona na aba Pedidos e nos Detalhes da Plataforma)

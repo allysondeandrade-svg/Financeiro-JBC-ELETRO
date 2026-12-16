@@ -1002,6 +1002,121 @@ body {
   border-color: var(--wine-dark);
 }
 
+/* Blocos Executivos no Resumo Geral */
+.exec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.exec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.exec-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.exec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.exec-table th,
+.exec-table td {
+  padding: 6px 10px;
+  text-align: center;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.exec-th-teal {
+  background: #0f3d47;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.exec-sub-teal {
+  background: #1b5663;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.exec-th-green {
+  background: #274e13;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.exec-sub-green {
+  background: #38761d;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.exec-th-purple {
+  background: #351c75;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.exec-sub-purple {
+  background: #5b3e96;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.exec-th-red {
+  background: #660000;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.exec-sub-red {
+  background: #990000;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.exec-label {
+  background: #d9e6e9;
+  color: #111827;
+  font-weight: 500;
+}
+
+.exec-val {
+  background: #f3f4f6;
+  color: #111827;
+  font-weight: 500;
+}
+
+.exec-highlight td {
+  background: #b7d0d6;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.exec-dispute-win {
+  background: #d9ead3;
+  color: #111827;
+  font-weight: 500;
+}
+
+.exec-dispute-loss {
+  background: #f4cccc;
+  color: #111827;
+  font-weight: 500;
+}
+
+
 
 
 
