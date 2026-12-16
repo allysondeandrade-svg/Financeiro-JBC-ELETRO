@@ -97,6 +97,7 @@ const state = {
   bulkQueue: [],      // [{ id, fileName, type, platform, rows, count }]
   salesMap: {},       // { cod_pedido: { sku, loja, liqMkt } }
   upsellerMap: {},    // { cod_pedido: metodo_envio }
+  upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   processedOrders: [],
   usingDemo: true
@@ -497,19 +498,29 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     const h = headerInfo.headers;
     const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
     const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
+    const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
+    state.upsellerMap = {};
+    state.upsellerSkuMap = {};
     let count = 0;
+    let skuCount = 0;
     for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
       const ped = cleanOrderId(rows[r][idxPed]);
+      if (!ped) continue;
       const env = String(rows[r][idxEnv] || "").trim();
-      if (ped && env) {
+      const skuArm = String(rows[r][idxSkuArm !== -1 ? idxSkuArm : 3] || "").trim();
+      if (env) {
         state.upsellerMap[ped] = env;
         count++;
       }
+      if (skuArm) {
+        state.upsellerSkuMap[ped] = skuArm;
+        skuCount++;
+      }
     }
     saveToLocalStorage();
-    statusEl.textContent = `UpSeller carregado e salvo: ${count} entregas indexadas.`;
+    statusEl.textContent = `UpSeller salvo: ${count} entregas e ${skuCount} SKUs (Armazém) indexados.`;
     statusEl.classList.add("ok");
-    appendLog(`[UpSeller] ${file.name} carregada e salva (${count} entregas).`);
+    appendLog(`[UpSeller] ${file.name} carregada e salva (${count} entregas, ${skuCount} SKUs Armazém).`);
   } catch (err) {
     statusEl.textContent = `Erro ao ler UpSeller: ${err.message}`;
   }
@@ -746,20 +757,29 @@ async function handleBulkFiles(fileList) {
         const h = upsellerHeader.headers;
         const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
         const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
+        const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
         state.upsellerMap = {};
+        state.upsellerSkuMap = {};
         let count = 0;
+        let skuCount = 0;
         for (let r = upsellerHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
           const ped = cleanOrderId(firstSheetRows[r][idxPed]);
+          if (!ped) continue;
           const env = String(firstSheetRows[r][idxEnv] || "").trim();
-          if (ped && env) {
+          const skuArm = String(firstSheetRows[r][idxSkuArm !== -1 ? idxSkuArm : 3] || "").trim();
+          if (env) {
             state.upsellerMap[ped] = env;
             count++;
+          }
+          if (skuArm) {
+            state.upsellerSkuMap[ped] = skuArm;
+            skuCount++;
           }
         }
         saveToLocalStorage();
         const statusUp = document.getElementById("status-upseller");
         if (statusUp) {
-          statusUp.textContent = `UpSeller em memória: ${Object.keys(state.upsellerMap).length} entregas salvas (não precisa subir de novo).`;
+          statusUp.textContent = `UpSeller em memória: ${count} entregas e ${skuCount} SKUs salvos.`;
           statusUp.classList.add("ok");
         }
         state.bulkQueue.push({
@@ -988,8 +1008,12 @@ document.getElementById("btn-process").addEventListener("click", async () => {
 
   const processed = rowsToProcess.map(r => {
     const sale = state.salesMap[r.pedido];
+    // Prioridade SKU: 1º Oquesobra -> 2º UpSeller SKU (Armazem) -> 3º Propria plataforma
     let sku = sale ? sale.sku : "";
     let skuFromPlatform = false;
+    if (!sku && state.upsellerSkuMap[r.pedido]) {
+      sku = state.upsellerSkuMap[r.pedido];
+    }
     if (!sku && r.fallbackSku) {
       sku = r.fallbackSku;
       skuFromPlatform = true;
@@ -1299,6 +1323,7 @@ function saveToLocalStorage() {
   safeSet("jbc_cost_map", JSON.stringify(state.costMap));
   safeSet("jbc_sales_map", JSON.stringify(state.salesMap));
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
+  safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
@@ -1362,6 +1387,11 @@ function loadFromLocalStorage() {
           statusUp.classList.add("ok");
         }
       }
+    }
+    const savedUpsellerSku = localStorage.getItem("jbc_upseller_sku_map");
+    if (savedUpsellerSku) {
+      const parsed = JSON.parse(savedUpsellerSku);
+      if (parsed && typeof parsed === "object") state.upsellerSkuMap = parsed;
     }
     const savedPlatHints = localStorage.getItem("jbc_platform_sku_hints");
     if (savedPlatHints) {
@@ -3039,6 +3069,51 @@ document.getElementById("btn-export-logs-txt")?.addEventListener("click", () => 
   a.download = `Registros_JBC_ELETRO_${new Date().toISOString().slice(0, 10)}.txt`;
   a.click();
   URL.revokeObjectURL(url);
+});
+
+// Preencher SKUs vazios ja existentes na planilha usando UpSeller SKU (Armazem)
+document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", async () => {
+  const skuCount = Object.keys(state.upsellerSkuMap).length;
+  if (skuCount === 0) {
+    showPopup("Aviso", "Suba a planilha do UpSeller (Export_Order...) primeiro para carregar os SKUs (Armazém).", true);
+    return;
+  }
+  const missing = state.processedOrders.filter(o => isMissingSku(o) && state.upsellerSkuMap[o.pedido]);
+  if (!missing.length) {
+    showPopup("Tudo certo", "Nenhum pedido sem SKU foi encontrado na planilha do UpSeller.");
+    return;
+  }
+  const ok = confirm(`Encontrados ${missing.length} pedido(s) sem SKU que possuem SKU (Armazém) no UpSeller.\n\nDeseja atualizar todos eles direto na aba "${state.activeMonth}" da planilha Google?`);
+  if (!ok) return;
+
+  let updated = 0;
+  for (let i = 0; i < missing.length; i++) {
+    const o = missing[i];
+    const newSku = state.upsellerSkuMap[o.pedido];
+    const pct = Math.round(((i + 1) / missing.length) * 100);
+    setSaveToast("saving", `Atualizando SKU ${i + 1}/${missing.length}: ${o.pedido} → ${newSku}...`, pct);
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "updateOrder",
+          sheet: state.activeMonth || "Dez26",
+          rowIndex: o.rowIndex || 0,
+          pedido: o.pedido,
+          changes: { produto: newSku }
+        })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        o.produto = newSku;
+        updated++;
+      }
+    } catch (_) {}
+  }
+
+  setSaveToast("saved", `${updated} SKU(s) preenchido(s) pelo UpSeller na aba ${state.activeMonth}!`, 100);
+  await loadOrdersFromGoogleSheet(true);
 });
 
 // =========================================================
