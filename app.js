@@ -178,10 +178,17 @@ function cleanOrderId(val) {
 function parseNumber(val) {
   if (typeof val === "number") return val;
   if (val === null || val === undefined || val === "") return 0;
-  let s = String(val).replace(/R\$/g, "").trim();
+  let s = String(val).replace(/R\$/g, "").replace(/\s+/g, "").trim();
   if (s.includes(",") && s.includes(".")) {
-    s = s.replace(/\./g, "").replace(",", ".");
+    if (s.lastIndexOf(".") > s.lastIndexOf(",")) {
+      // Formato americano: 1,234.56
+      s = s.replace(/,/g, "");
+    } else {
+      // Formato brasileiro: 1.234,56
+      s = s.replace(/\./g, "").replace(",", ".");
+    }
   } else if (s.includes(",")) {
+    // Formato brasileiro: 35,28
     s = s.replace(",", ".");
   }
   const n = parseFloat(s);
@@ -418,7 +425,9 @@ function readWorkbook(file) {
     reader.onload = e => {
       try {
         const data = new Uint8Array(e.target.result);
-        const wb = XLSX.read(data, { type: "array" });
+        const isCsv = /\.csv$/i.test(file.name || "");
+        // raw: true em CSV impede o SheetJS de converter "35,28" (BR) em 3528 (US)
+        const wb = XLSX.read(data, { type: "array", raw: isCsv });
         resolve(wb);
       } catch (err) {
         reject(err);
