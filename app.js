@@ -426,7 +426,7 @@ function parseCsvTextToAoa(text, delimiter) {
   let row = [];
   let field = "";
   let inQuotes = false;
-  const cleanText = text.replace(/^\uFEFF/, "");
+  const cleanText = text.replace(/^\uFEFF+/, "");
 
   for (let i = 0; i < cleanText.length; i++) {
     const ch = cleanText[i];
@@ -571,6 +571,8 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     appendLog(`[UpSeller] ${file.name} carregada e salva (${count} entregas, ${skuCount} SKUs Armazém).`);
   } catch (err) {
     statusEl.textContent = `Erro ao ler UpSeller: ${err.message}`;
+  } finally {
+    e.target.value = "";
   }
 });
 
@@ -626,6 +628,8 @@ document.getElementById("file-sales").addEventListener("change", async e => {
     appendLog(`[Oquesobra] ${file.name} carregada e salva (${count} pedidos para PROCV).`);
   } catch (err) {
     statusEl.textContent = `Erro ao ler Oquesobra: ${err.message}`;
+  } finally {
+    e.target.value = "";
   }
 });
 
