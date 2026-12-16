@@ -99,6 +99,7 @@ const state = {
   upsellerMap: {},    // { cod_pedido: metodo_envio }
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
+  amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   processedOrders: [],
   usingDemo: true
@@ -718,13 +719,36 @@ async function handleBulkFiles(fileList) {
         const idxPedido = colIndexByHeader(h, ["iddopedido"]);
         const idxPreco = colIndexByHeader(h, ["custototaldoproduto"]);
         const idxStatus = colIndexByHeader(h, ["statusdatransacao"]);
+        const idxTipo = colIndexByHeader(h, ["tipodetransacao"]);
+        const idxTarifa = colIndexByHeader(h, ["tarifasdaamazon"]);
         const idxTotalBrl = colIndexByHeader(h, ["totalbrl", "total"]);
 
         const parsed = [];
+        let refundCount = 0;
         for (let r = amazonHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
           const row = firstSheetRows[r];
           const pedido = cleanOrderId(row[idxPedido]);
           if (!pedido) continue;
+          const tipo = idxTipo !== -1 ? normalizeHeader(row[idxTipo]) : "";
+          const tarifa = idxTarifa !== -1 ? parseNumber(row[idxTarifa]) : 0;
+
+          if (tipo.includes("reembolso") || tipo.includes("refund")) {
+            if (tarifa > 0) {
+              state.amazonRefundFeeMap[pedido] = tarifa;
+            }
+            state.returnsMap[pedido] = {
+              pedido,
+              plataforma: detectedPlatform || "Amazon JBC",
+              status: "Aprovada",
+              solucao: "Reembolso Amazon",
+              motivo: `Reembolso Amazon${tarifa > 0 ? ` (estorno tarifa +${formatBRL(tarifa)})` : ""}`,
+              sku: "",
+              valorPlanilha: idxTotalBrl !== -1 ? parseNumber(row[idxTotalBrl]) : 0
+            };
+            refundCount++;
+            continue;
+          }
+
           parsed.push({
             pedido,
             preco: parseNumber(row[idxPreco]),
@@ -737,16 +761,24 @@ async function handleBulkFiles(fileList) {
           });
         }
 
-        state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
-        state.bulkQueue.push({
-          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          fileName: file.name,
-          type: "income",
-          platform: detectedPlatform || "Amazon JBC",
-          rows: parsed,
-          count: parsed.length
-        });
-        appendLog(`[Massa] ${file.name} -> Amazon (${detectedPlatform || "Amazon JBC"}) com ${parsed.length} pedidos.`);
+        if (refundCount > 0) {
+          saveToLocalStorage();
+          renderReturnsPage();
+          appendLog(`[Massa] ${file.name} -> Amazon: ${refundCount} reembolso(s) registrado(s) (estorno de tarifa aplicado no Recebido).`);
+        }
+
+        if (parsed.length > 0) {
+          state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
+          state.bulkQueue.push({
+            id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            fileName: file.name,
+            type: "income",
+            platform: detectedPlatform || "Amazon JBC",
+            rows: parsed,
+            count: parsed.length
+          });
+          appendLog(`[Massa] ${file.name} -> Amazon (${detectedPlatform || "Amazon JBC"}) com ${parsed.length} pedidos.`);
+        }
         continue;
       }
 
@@ -1092,9 +1124,14 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     if (sku) skuMatched++;
 
     // Para Amazon (e plataformas que usam LIQ MKT P. do Oquesobra), puxa recebido do Oquesobra
-    const recebido = (r.useOquesobraLiq && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0)
+    // Se houver estorno de tarifa de Reembolso Amazon, soma ao recebido (ex: -46,78 + 16,94 = -29,84)
+    let recebido = (r.useOquesobraLiq && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0)
       ? sale.liqMkt
       : r.recebido;
+    const amazonRefundFee = state.amazonRefundFeeMap[r.pedido] || 0;
+    if (r.useOquesobraLiq && amazonRefundFee > 0 && recebido < 0) {
+      recebido = Number((recebido + amazonRefundFee).toFixed(2));
+    }
 
     const isDup = counts[r.pedido] >= 2 || state.existingOrders.has(r.pedido);
     if (isDup) dupCount++;
@@ -1394,6 +1431,7 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
+  safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
   safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
@@ -1475,6 +1513,11 @@ function loadFromLocalStorage() {
           statusRet.classList.add("ok");
         }
       }
+    }
+    const savedAmzFees = localStorage.getItem("jbc_amazon_refund_fees");
+    if (savedAmzFees) {
+      const parsed = JSON.parse(savedAmzFees);
+      if (parsed && typeof parsed === "object") state.amazonRefundFeeMap = parsed;
     }
     const savedPlatHints = localStorage.getItem("jbc_platform_sku_hints");
     if (savedPlatHints) {
@@ -3290,6 +3333,78 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
       const wb = await readWorkbook(file);
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+      // Verifica se e CSV de Reembolsos da Amazon
+      const amzRetHeader = findHeaderRow(rows, ["tipodetransacao", "iddopedido", "tarifasdaamazon"]);
+      if (amzRetHeader) {
+        const h = amzRetHeader.headers;
+        const idxPed = colIndexByHeader(h, ["iddopedido"]);
+        const idxTipo = colIndexByHeader(h, ["tipodetransacao"]);
+        const idxTarifa = colIndexByHeader(h, ["tarifasdaamazon"]);
+        const idxTotal = colIndexByHeader(h, ["totalbrl", "total"]);
+        const plat = detectPlatformFromFilename(file.name) || "Amazon JBC";
+        const toUpdate = [];
+        for (let r = amzRetHeader.rowIndex + 1; r < rows.length; r++) {
+          const row = rows[r];
+          const ped = cleanOrderId(row[idxPed]);
+          if (!ped) continue;
+          const tipo = normalizeHeader(row[idxTipo]);
+          if (!tipo.includes("reembolso") && !tipo.includes("refund")) continue;
+          const tarifa = parseNumber(row[idxTarifa]);
+          if (tarifa > 0) state.amazonRefundFeeMap[ped] = tarifa;
+          state.returnsMap[ped] = {
+            pedido: ped,
+            plataforma: plat,
+            status: "Aprovada",
+            solucao: "Reembolso Amazon",
+            motivo: `Reembolso Amazon${tarifa > 0 ? ` (estorno tarifa +${formatBRL(tarifa)})` : ""}`,
+            sku: "",
+            valorPlanilha: idxTotal !== -1 ? parseNumber(row[idxTotal]) : 0
+          };
+          totalAdded++;
+          const existing = state.processedOrders.find(o => o.pedido === ped);
+          if (existing && tarifa > 0 && existing.recebido < 0) {
+            const sale = state.salesMap[ped];
+            const baseLiq = (sale && sale.liqMkt < 0) ? sale.liqMkt : existing.recebido;
+            const corrected = Number((baseLiq + tarifa).toFixed(2));
+            if (Math.abs(existing.recebido - corrected) >= 0.01) {
+              toUpdate.push({ order: existing, newRec: corrected });
+            }
+          }
+        }
+        saveToLocalStorage();
+        renderReturnsPage();
+        if (state.activePlatform) renderPlatformDetail();
+        if (statusEl) {
+          statusEl.textContent = `Devoluções salvas: ${Object.keys(state.returnsMap).length} pedido(s) indexado(s).`;
+          statusEl.classList.add("ok");
+        }
+        appendLog(`[Devoluções Amazon] ${file.name}: ${totalAdded} reembolso(s) carregado(s).`);
+
+        if (toUpdate.length > 0 && state.gasUrl) {
+          const ok = confirm(`Encontrados ${toUpdate.length} pedido(s) Amazon já gravados na aba "${state.activeMonth}" que têm estorno de tarifa.\n\nDeseja corrigir o Recebido deles automaticamente na planilha Google agora?`);
+          if (ok) {
+            for (let i = 0; i < toUpdate.length; i++) {
+              const { order, newRec } = toUpdate[i];
+              setSaveToast("saving", `Corrigindo Recebido ${i + 1}/${toUpdate.length}: ${order.pedido} → ${formatBRL(newRec)}...`, Math.round(((i + 1) / toUpdate.length) * 100));
+              await fetch(state.gasUrl, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  action: "updateOrder",
+                  sheet: state.activeMonth || "Dez26",
+                  rowIndex: order.rowIndex || 0,
+                  pedido: order.pedido,
+                  changes: { recebido: newRec }
+                })
+              });
+            }
+            await loadOrdersFromGoogleSheet(true);
+          }
+        }
+        continue;
+      }
+
       const headerInfo = findHeaderRow(rows, ["iddopedido", "statusdadevolucao"]) || findHeaderRow(rows, ["iddopedido"]);
       if (!headerInfo) {
         throw new Error(`Cabeçalho 'ID do pedido' não encontrado em ${file.name}.`);
