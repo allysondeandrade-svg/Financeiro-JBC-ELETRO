@@ -727,10 +727,25 @@ document.getElementById("bulk-queue-tbody").addEventListener("click", e => {
 // =========================================================
 // PROCESSAMENTO (REGRAS DE NEGOCIO)
 // =========================================================
-document.getElementById("btn-process").addEventListener("click", () => {
+document.getElementById("btn-process").addEventListener("click", async () => {
   if (!state.incomeRows.length) {
-    appendLog("[Aviso] Carregue pelo menos a planilha Income (Shopee) antes de processar.");
+    appendLog("[Aviso] Carregue pelo menos uma planilha em 'Vendas Plataforma' ou na Importação em Massa antes de processar.");
     return;
+  }
+
+  // Se a tabela de custos ainda nao estiver carregada, busca automaticamente da planilha conectada
+  if (Object.keys(state.costMap).length === 0 && state.gasUrl) {
+    setSaveToast("saving", `Buscando tabela de custos (S:T) da aba ${state.activeMonth}...`, 25);
+    try {
+      const pdvMonth = MONTH_MAP[state.activeMonth] || 12;
+      const res = await fetch(`${state.gasUrl}?action=getOrders&sheet=${encodeURIComponent(state.activeMonth)}&pdvMonth=${pdvMonth}`);
+      const data = await res.json();
+      if (data.ok) {
+        if (data.costMap) state.costMap = data.costMap;
+        (data.orders || []).forEach(o => { if (o.pedido) state.existingOrders.add(o.pedido); });
+        appendLog(`[Base] Custos carregados automaticamente da planilha Google (${Object.keys(state.costMap).length} SKUs).`);
+      }
+    } catch (_) {}
   }
 
   // Contagem de ocorrencias para regra de duplicidade (X vermelho)
@@ -777,7 +792,9 @@ document.getElementById("btn-process").addEventListener("click", () => {
       lucroBruto,
       comissao,
       lucroLiq,
+      p: "NÃO PAGO",
       pedido: r.pedido,
+      situacao: "",
       entrega: r.entrega,
       margem
     };
@@ -791,11 +808,41 @@ document.getElementById("btn-process").addEventListener("click", () => {
   appendLog(
     `[OK] Processados ${processed.length} pedidos | SKUs encontrados: ${skuMatched} | Duplicados (X): ${dupCount}.`
   );
+
+  // Grava automaticamente os pedidos importados na aba do mes ativo no Google Sheets
+  if (state.gasUrl) {
+    setSaveToast("saving", `Gravando ${processed.length} pedidos na aba ${state.activeMonth} da planilha...`, 60);
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "appendOrders",
+          sheet: state.activeMonth || "Dez26",
+          orders: processed
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Falha ao gravar na planilha");
+      setSaveToast("saved", `${data.appended} pedidos gravados na aba ${data.sheet}!`);
+      appendLog(`[Sheets] ${data.appended} pedidos gravados na aba "${data.sheet}" (a partir da linha ${data.startRow}).`);
+      showPopup(
+        "Importado e gravado na planilha!",
+        `${data.appended} pedidos gravados na aba "${data.sheet}" (${skuMatched} SKUs encontrados, ${dupCount} duplicados).`
+      );
+    } catch (err) {
+      setSaveToast("error", `Erro ao gravar na planilha: ${err.message}`);
+      appendLog(`[Erro Sheets] ${err.message}`);
+      showPopup("Processado localmente (erro no Sheets)", err.message, true);
+    }
+  } else {
+    showPopup(
+      "Processamento concluído!",
+      `${processed.length} pedidos processados (${skuMatched} SKUs encontrados, ${dupCount} duplicados).`
+    );
+  }
+
   switchTab("dashboard");
-  showPopup(
-    "Processamento concluído!",
-    `${processed.length} pedidos processados (${skuMatched} SKUs encontrados, ${dupCount} duplicados marcados com X).`
-  );
 });
 
 // =========================================================

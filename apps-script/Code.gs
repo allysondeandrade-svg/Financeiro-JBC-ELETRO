@@ -293,6 +293,99 @@ function updateOrderInSheet_(payload) {
   }
 }
 
+function appendOrdersToSheet_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheetName = payload.sheet || DEFAULT_ORDERS_SHEET;
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      return { ok: false, error: "Aba '" + sheetName + "' não encontrada na planilha." };
+    }
+
+    const orders = Array.isArray(payload.orders) ? payload.orders : [];
+    if (!orders.length) {
+      return { ok: true, appended: 0, sheet: sheetName };
+    }
+
+    const values = sheet.getDataRange().getValues();
+    const headerInfo = findOrdersHeaderRow_(values);
+    if (!headerInfo) {
+      return { ok: false, error: "Cabeçalho da tabela de pedidos não encontrado na aba " + sheetName };
+    }
+
+    const h = headerInfo.headers;
+    const col = function (name) { return h.indexOf(name); };
+
+    const idxDup = 0;
+    const idxMkt = col("marketplace");
+    const idxUnid = col("unid");
+    const idxProd = col("produto");
+    const idxPreco = col("preco");
+    const idxRec = col("recebido");
+    const idxLucroB = col("lucrobruto");
+    const idxCom = col("comissao");
+    const idxLucroL = col("lucroliq");
+    const idxP = col("p");
+    const idxPed = col("pedido");
+    const idxSit = col("situacao");
+    const idxEnt = col("entrega");
+    const idxMarg = col("margem");
+
+    // Encontra a primeira linha vazia abaixo do cabecalho (olhando Marketplace e Pedido)
+    var lastDataRow = headerInfo.rowIndex + 1; // 1-based
+    for (var r = headerInfo.rowIndex + 1; r < values.length; r++) {
+      var hasMkt = idxMkt !== -1 && String(values[r][idxMkt] || "").trim() !== "";
+      var hasPed = idxPed !== -1 && String(values[r][idxPed] || "").trim() !== "";
+      if (hasMkt || hasPed) {
+        lastDataRow = r + 1;
+      }
+    }
+
+    var startRow = lastDataRow + 1;
+    var numCols = Math.max(14, h.length);
+    var rowsToWrite = [];
+    var dupRowOffsets = [];
+
+    orders.forEach(function (o, i) {
+      var rowArr = new Array(numCols).fill("");
+      if (o.duplicado === "X") {
+        rowArr[idxDup] = "X";
+        dupRowOffsets.push(i);
+      }
+      if (idxMkt !== -1) rowArr[idxMkt] = o.marketplace || "";
+      if (idxUnid !== -1) rowArr[idxUnid] = Number(o.unid) || 1;
+      if (idxProd !== -1) rowArr[idxProd] = o.produto || "";
+      if (idxPreco !== -1) rowArr[idxPreco] = Number(o.preco) || 0;
+      if (idxRec !== -1) rowArr[idxRec] = Number(o.recebido) || 0;
+      if (idxLucroB !== -1) rowArr[idxLucroB] = Number(o.lucroBruto) || 0;
+      if (idxCom !== -1) rowArr[idxCom] = Number(o.comissao) || 0;
+      if (idxLucroL !== -1) rowArr[idxLucroL] = Number(o.lucroLiq) || 0;
+      if (idxP !== -1) rowArr[idxP] = o.p || "NÃO PAGO";
+      if (idxPed !== -1) rowArr[idxPed] = String(o.pedido || "");
+      if (idxSit !== -1) rowArr[idxSit] = o.situacao || "";
+      if (idxEnt !== -1) rowArr[idxEnt] = o.entrega || "";
+      if (idxMarg !== -1) rowArr[idxMarg] = Number(o.margem) || 0;
+
+      // Grava apenas ate a ultima coluna da tabela principal (A:N = 14) para nao tocar em S:T
+      rowsToWrite.push(rowArr.slice(0, 14));
+    });
+
+    sheet.getRange(startRow, 1, rowsToWrite.length, 14).setValues(rowsToWrite);
+
+    // Pinta o X de vermelho em negrito na coluna A para duplicados
+    dupRowOffsets.forEach(function (offset) {
+      sheet.getRange(startRow + offset, 1).setFontColor("#dc2626").setFontWeight("bold");
+    });
+
+    SpreadsheetApp.flush();
+    return { ok: true, sheet: sheetName, appended: rowsToWrite.length, startRow: startRow };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /**
  * GET:
  * - ?action=getOrders&sheet=Jan -> retorna pedidos e custos da aba mensal
@@ -410,6 +503,13 @@ function doPost(e) {
 
     if (payload.action === "updateOrder") {
       const result = updateOrderInSheet_(payload);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (payload.action === "appendOrders") {
+      const result = appendOrdersToSheet_(payload);
       return ContentService
         .createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
