@@ -91,6 +91,7 @@ const state = {
   pendingSaves: 0,
   gasUrl: "https://script.google.com/macros/s/AKfycbx_T4Hc7kJIviJGTrEO-FbzZrd_l8JSLndrImOy44I6NZbuaFemDz8dazpRfwhAYHon/exec",
   costMap: {},        // { sku_normalizado: custo }
+  skuList: [],        // SKUs validos da Coluna S (JBC_ELETRO_2027)
   existingOrders: new Set(),
   incomeRows: [],
   bulkQueue: [],      // [{ id, fileName, type, platform, rows, count }]
@@ -979,6 +980,8 @@ function saveToLocalStorage() {
     localStorage.setItem("jbc_column_order", JSON.stringify(state.columnOrder));
     localStorage.setItem("jbc_detail_column_order", JSON.stringify(state.detailColumnOrder));
     localStorage.setItem("jbc_detail_hidden_cols", JSON.stringify(state.detailHiddenCols));
+    localStorage.setItem("jbc_sku_list", JSON.stringify(state.skuList));
+    localStorage.setItem("jbc_cost_map", JSON.stringify(state.costMap));
     localStorage.setItem("jbc_gas_url", state.gasUrl);
   } catch (_) {}
 }
@@ -1005,6 +1008,16 @@ function loadFromLocalStorage() {
       if (Array.isArray(parsed)) {
         state.detailHiddenCols = parsed;
       }
+    }
+    const savedSkuList = localStorage.getItem("jbc_sku_list");
+    if (savedSkuList) {
+      const parsed = JSON.parse(savedSkuList);
+      if (Array.isArray(parsed)) state.skuList = parsed;
+    }
+    const savedCostMap = localStorage.getItem("jbc_cost_map");
+    if (savedCostMap) {
+      const parsed = JSON.parse(savedCostMap);
+      if (parsed && typeof parsed === "object") state.costMap = parsed;
     }
     const savedUsers = localStorage.getItem("jbc_users");
     if (savedUsers) {
@@ -1381,6 +1394,10 @@ async function loadOrdersFromGoogleSheet(silent = false) {
     if (data.costMap) {
       state.costMap = data.costMap;
     }
+    if (Array.isArray(data.skuList) && data.skuList.length > 0) {
+      state.skuList = data.skuList;
+      renderSkuDatalist();
+    }
     state.processedOrders = (data.orders || []).map((o, i) => ({
       ...o,
       _id: o.rowIndex ? `row_${o.rowIndex}` : `idx_${i}`
@@ -1646,7 +1663,7 @@ function renderDetailOrdersTable(allOrders) {
         case "unid":
           return `<td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>`;
         case "produto":
-          return `<td><input class="inline-edit" type="text" data-field="produto" value="${o.produto || ""}" /></td>`;
+          return `<td><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${o.produto || ""}" placeholder="Digite um SKU..." /></td>`;
         case "preco":
           return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
         case "recebido":
@@ -1744,7 +1761,19 @@ document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   const field = input.dataset.field;
   const rawVal = input.value;
   const isNum = field === "unid" || field === "preco" || field === "recebido";
-  const newVal = isNum ? parseNumber(rawVal) : rawVal.trim();
+  let newVal = isNum ? parseNumber(rawVal) : rawVal.trim();
+
+  // Validacao de dados do SKU baseada na Coluna S de JBC_ELETRO_2027
+  if (field === "produto" && state.skuList.length > 0) {
+    const exactMatch = state.skuList.find(s => s.toLowerCase() === String(newVal).toLowerCase());
+    if (!exactMatch) {
+      input.value = order.produto || "";
+      setSaveToast("error", `SKU "${newVal}" não existe na Coluna S! Escolha um SKU da lista.`);
+      return;
+    }
+    newVal = exactMatch;
+    input.value = exactMatch;
+  }
 
   order[field] = newVal;
 
@@ -2438,6 +2467,12 @@ document.getElementById("btn-reset-theme").addEventListener("click", () => {
   applyThemeColor(DEFAULT_THEME_COLOR, true);
 });
 
+function renderSkuDatalist() {
+  const dl = document.getElementById("sku-datalist");
+  if (!dl) return;
+  dl.innerHTML = state.skuList.map(s => `<option value="${s}"></option>`).join("");
+}
+
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
@@ -2451,4 +2486,5 @@ if (savedMonth && MONTH_MAP[savedMonth]) {
 }
 populateMarketplaceFilter();
 loadFromLocalStorage();
+renderSkuDatalist();
 refreshUI();

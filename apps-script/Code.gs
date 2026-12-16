@@ -156,17 +156,25 @@ function getOrdersData_(sheetName, pdvMonth) {
   const idxEnt = col("entrega");
   const idxMarg = col("margem");
 
-  // Tabela de custos S:T (colunas 18 e 19, 0-based)
+  // Tabela de custos S:T (colunas 18 e 19, 0-based) + lista exata de SKUs da coluna S
   const costMap = {};
+  const skuList = [];
+  const skuSeen = {};
   for (var c = 0; c < values.length; c++) {
     if (values[c].length >= 20) {
       var sku = String(values[c][18] || "").trim();
       var cost = Number(values[c][19]) || 0;
       if (sku && cost > 0) {
-        costMap[sku.toLowerCase()] = cost;
+        var key = sku.toLowerCase();
+        costMap[key] = cost;
+        if (!skuSeen[key]) {
+          skuSeen[key] = true;
+          skuList.push(sku);
+        }
       }
     }
   }
+  skuList.sort();
 
   const orders = [];
   for (var r = headerInfo.rowIndex + 1; r < values.length; r++) {
@@ -215,7 +223,8 @@ function getOrdersData_(sheetName, pdvMonth) {
     pdvMonth: Number(pdvMonth) || 12,
     pdvCount: pdvOrders.length,
     orders: allOrders,
-    costMap: costMap
+    costMap: costMap,
+    skuList: skuList
   };
 }
 
