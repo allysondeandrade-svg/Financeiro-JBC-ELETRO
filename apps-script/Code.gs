@@ -298,9 +298,53 @@ function updateOrderInSheet_(payload) {
  * - ?action=getOrders&sheet=Jan -> retorna pedidos e custos da aba mensal
  * - padrão -> retorna Plataformas_Usuarios (Coluna A e Coluna B)
  */
+const MONTH_SHEETS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+function getMonthsSummary_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const results = [];
+
+  MONTH_SHEETS.forEach(function (mName, idx) {
+    const sheet = ss.getSheetByName(mName);
+    if (!sheet) return;
+    const data = getOrdersData_(mName, idx + 1);
+    if (!data.ok) return;
+
+    var fat = 0, rec = 0, lucroB = 0, com = 0, lucroL = 0, qtd = 0;
+    data.orders.forEach(function (o) {
+      fat += o.preco;
+      rec += o.recebido;
+      lucroB += o.lucroBruto;
+      com += o.comissao;
+      lucroL += o.lucroLiq;
+      qtd += o.unid;
+    });
+
+    results.push({
+      month: mName,
+      monthNum: idx + 1,
+      qtd: qtd,
+      faturamento: +fat.toFixed(2),
+      recebido: +rec.toFixed(2),
+      lucroBruto: +lucroB.toFixed(2),
+      comissao: +com.toFixed(2),
+      lucroLiq: +lucroL.toFixed(2),
+      margem: fat > 0 ? +(lucroL / fat).toFixed(4) : 0
+    });
+  });
+
+  return { ok: true, months: results };
+}
+
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "";
+
+    if (action === "getMonthsSummary") {
+      return ContentService
+        .createTextOutput(JSON.stringify(getMonthsSummary_()))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
 
     if (action === "inspectSheet") {
       const ss = SpreadsheetApp.getActiveSpreadsheet();

@@ -23,13 +23,34 @@
       </div>
     </div>
 
-    <nav class="nav-tabs" aria-label="Navegação principal">
-      <button class="tab-btn active" data-tab="dashboard">Marketplaces</button>
-      <button class="tab-btn" data-tab="overview">Resumo Geral</button>
-      <button class="tab-btn" data-tab="import">Importar Planilhas</button>
-      <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
-      <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
-    </nav>
+    <div class="topbar-right">
+      <label class="month-picker-wrap" title="Selecionar aba do mês na planilha">
+        <span>Mês:</span>
+        <select id="select-active-month" class="month-select">
+          <option value="Jan">Jan</option>
+          <option value="Fev">Fev</option>
+          <option value="Mar">Mar</option>
+          <option value="Abr">Abr</option>
+          <option value="Mai">Mai</option>
+          <option value="Jun">Jun</option>
+          <option value="Jul">Jul</option>
+          <option value="Ago">Ago</option>
+          <option value="Set">Set</option>
+          <option value="Out">Out</option>
+          <option value="Nov">Nov</option>
+          <option value="Dez">Dez</option>
+        </select>
+      </label>
+
+      <nav class="nav-tabs" aria-label="Navegação principal">
+        <button class="tab-btn active" data-tab="dashboard">Marketplaces</button>
+        <button class="tab-btn" data-tab="overview">Resumo Geral</button>
+        <button class="tab-btn" data-tab="compare">Comparar Meses</button>
+        <button class="tab-btn" data-tab="import">Importar Planilhas</button>
+        <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
+        <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
+      </nav>
+    </div>
   </header>
 
   <main class="container">
@@ -156,6 +177,46 @@
         <div class="insight-card">
           <h3>Top 10 — Menor Margem / Prejuízo</h3>
           <div id="overview-low-margin" class="insight-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 1.8: COMPARAR MESES -->
+    <section id="tab-compare" class="tab-panel">
+      <div class="toolbar">
+        <div class="status-pill">
+          Comparação consolidada entre todas as abas mensais (<strong>Jan</strong> a <strong>Dez</strong>) da planilha <strong>JBC_ELETRO_2027</strong>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-load-compare" class="btn btn-primary" type="button">Carregar Todos os Meses da Planilha</button>
+        </div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:16px">
+        <h3>Evolução Mensal — Faturamento vs Lucro Líquido (R$)</h3>
+        <div class="chart-wrap"><canvas id="chart-compare-months"></canvas></div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Mês</th>
+                <th>Qtd</th>
+                <th>Faturamento</th>
+                <th>Recebido</th>
+                <th>Lucro Bruto</th>
+                <th>Comissão</th>
+                <th>Lucro Líquido</th>
+                <th>Margem</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="compare-months-tbody">
+              <tr><td colspan="9" class="empty-cell">Clique em "Carregar Todos os Meses da Planilha" para gerar a comparação mensal.</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>

@@ -67,8 +67,15 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "margem", label: "Margem" }
 ];
 
+const MONTH_MAP = {
+  Jan: 1, Fev: 2, Mar: 3, Abr: 4, Mai: 5, Jun: 6,
+  Jul: 7, Ago: 8, Set: 9, Out: 10, Nov: 11, Dez: 12
+};
+
 // Estado da aplicacao
 const state = {
+  activeMonth: "Jan",
+  monthsSummary: [],
   users: [...DEFAULT_USERS],
   platforms: DEFAULT_PLATFORMS.map(p => ({ ...p })),
   columnOrder: DEFAULT_COLUMNS.map(c => c.key),
@@ -1355,9 +1362,10 @@ async function loadOrdersFromGoogleSheet(silent = false) {
     if (!silent) showPopup("URL não configurada", "Configure a URL do Apps Script na aba Usuários & Plataformas.", true);
     return;
   }
-  setSaveToast("saving", "Carregando pedidos da planilha Google...", 35);
+  setSaveToast("saving", `Carregando aba ${state.activeMonth} da planilha Google...`, 35);
   try {
-    const res = await fetch(`${state.gasUrl}?action=getOrders&sheet=Jan`);
+    const pdvMonth = MONTH_MAP[state.activeMonth] || 12;
+    const res = await fetch(`${state.gasUrl}?action=getOrders&sheet=${encodeURIComponent(state.activeMonth)}&pdvMonth=${pdvMonth}`);
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "Falha ao carregar pedidos");
 
@@ -1372,7 +1380,7 @@ async function loadOrdersFromGoogleSheet(silent = false) {
     saveToLocalStorage();
     refreshUI();
     if (state.activePlatform) renderPlatformDetail();
-    setSaveToast("saved", `${state.processedOrders.length} pedidos carregados da planilha!`);
+    setSaveToast("saved", `${state.processedOrders.length} pedidos carregados da aba ${state.activeMonth}!`);
   } catch (err) {
     setSaveToast("error", `Erro ao carregar: ${err.message}`);
   }
@@ -1756,7 +1764,7 @@ function queueOrderSaveToSheet(order, changes) {
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "updateOrder",
-          sheet: "Jan",
+          sheet: state.activeMonth || "Jan",
           rowIndex: order.rowIndex || 0,
           pedido: order.pedido || "",
           changes
@@ -2282,8 +2290,112 @@ document.addEventListener("click", async e => {
 });
 
 // =========================================================
+// SELETOR DE MES E COMPARACAO DE MESES
+// =========================================================
+let compareChartInstance = null;
+
+document.getElementById("select-active-month").addEventListener("change", e => {
+  state.activeMonth = e.target.value;
+  localStorage.setItem("jbc_active_month", state.activeMonth);
+  loadOrdersFromGoogleSheet(false);
+});
+
+document.getElementById("btn-load-compare").addEventListener("click", async () => {
+  if (!state.gasUrl) return;
+  setSaveToast("saving", "Carregando resumo de todos os meses da planilha...", 40);
+  try {
+    const res = await fetch(`${state.gasUrl}?action=getMonthsSummary`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao carregar meses");
+    state.monthsSummary = data.months || [];
+    renderCompareMonths();
+    setSaveToast("saved", `${state.monthsSummary.length} meses carregados para comparação!`);
+  } catch (err) {
+    setSaveToast("error", `Erro ao comparar meses: ${err.message}`);
+  }
+});
+
+function renderCompareMonths() {
+  const tbody = document.getElementById("compare-months-tbody");
+  if (!tbody) return;
+
+  if (!state.monthsSummary.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Nenhuma aba mensal encontrada na planilha.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = state.monthsSummary.map(m => `
+    <tr>
+      <td><strong>${m.month}</strong></td>
+      <td>${m.qtd}</td>
+      <td>${formatBRL(m.faturamento)}</td>
+      <td>${formatBRL(m.recebido)}</td>
+      <td class="${m.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(m.lucroBruto)}</td>
+      <td class="${m.comissao < 0 ? "num-neg" : ""}">${formatBRL(m.comissao)}</td>
+      <td class="${m.lucroLiq < 0 ? "num-neg" : ""}"><strong>${formatBRL(m.lucroLiq)}</strong></td>
+      <td><span class="margin-badge ${getMarginColorClass(m.margem)}">${formatPct(m.margem)}</span></td>
+      <td><button type="button" class="btn btn-secondary btn-sm" data-open-month="${m.month}">Abrir Mês</button></td>
+    </tr>
+  `).join("");
+
+  if (typeof Chart === "undefined") return;
+  if (compareChartInstance) compareChartInstance.destroy();
+  compareChartInstance = new Chart(document.getElementById("chart-compare-months"), {
+    type: "bar",
+    data: {
+      labels: state.monthsSummary.map(m => m.month),
+      datasets: [
+        {
+          label: "Faturamento (R$)",
+          data: state.monthsSummary.map(m => m.faturamento),
+          backgroundColor: "#5c1133",
+          borderRadius: 4
+        },
+        {
+          label: "Lucro Líquido (R$)",
+          data: state.monthsSummary.map(m => m.lucroLiq),
+          backgroundColor: "#16a34a",
+          borderRadius: 4
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${formatBRL(ctx.parsed.y)}`
+          }
+        }
+      },
+      scales: {
+        y: { ticks: { callback: v => `R$ ${v}` } }
+      }
+    }
+  });
+}
+
+document.getElementById("compare-months-tbody").addEventListener("click", e => {
+  const btn = e.target.closest("[data-open-month]");
+  if (!btn) return;
+  const m = btn.dataset.openMonth;
+  state.activeMonth = m;
+  document.getElementById("select-active-month").value = m;
+  localStorage.setItem("jbc_active_month", m);
+  switchTab("dashboard");
+  loadOrdersFromGoogleSheet(false);
+});
+
+// =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
+const savedMonth = localStorage.getItem("jbc_active_month");
+if (savedMonth && MONTH_MAP[savedMonth]) {
+  state.activeMonth = savedMonth;
+  const selM = document.getElementById("select-active-month");
+  if (selM) selM.value = savedMonth;
+}
 populateMarketplaceFilter();
 loadFromLocalStorage();
 refreshUI();
