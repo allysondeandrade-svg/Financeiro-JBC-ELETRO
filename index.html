@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="styles.css" />
   <!-- SheetJS para leitura e exportacao de .xlsx e .csv direto no navegador -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- Chart.js para graficos interativos no Resumo Geral -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -20,6 +22,7 @@
 
     <nav class="nav-tabs" aria-label="Navegação principal">
       <button class="tab-btn active" data-tab="dashboard">Marketplaces</button>
+      <button class="tab-btn" data-tab="overview">Resumo Geral</button>
       <button class="tab-btn" data-tab="import">Importar Planilhas</button>
       <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
       <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
@@ -70,6 +73,57 @@
               </tr>
             </tfoot>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 1.5: RESUMO GERAL (GRAFICOS + RANKINGS) -->
+    <section id="tab-overview" class="tab-panel">
+      <div class="toolbar">
+        <div class="status-pill" id="overview-source-pill">
+          Visão estratégica consolidada de todas as plataformas, entregas, usuários e produtos
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-overview-sync" class="btn btn-primary" type="button">Sincronizar Planilha</button>
+        </div>
+      </div>
+
+      <!-- KPIs Gerais -->
+      <div class="kpi-grid" id="overview-kpis"></div>
+
+      <!-- Graficos -->
+      <div class="charts-grid">
+        <div class="chart-card">
+          <h3>Participação por Plataforma (% Faturamento)</h3>
+          <div class="chart-wrap"><canvas id="chart-platforms"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Formas de Entrega (% Pedidos)</h3>
+          <div class="chart-wrap"><canvas id="chart-deliveries"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Lucro Líquido por Plataforma (R$)</h3>
+          <div class="chart-wrap"><canvas id="chart-profit-platform"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <h3>Desempenho por Usuário Responsável</h3>
+          <div id="overview-users-table" class="insight-list" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <!-- Rankings de Produtos -->
+      <div class="insights-grid" style="margin-top:16px">
+        <div class="insight-card">
+          <h3>Top 10 — Produtos Mais Vendidos</h3>
+          <div id="overview-top-sold" class="insight-list"></div>
+        </div>
+        <div class="insight-card">
+          <h3>Top 10 — Produtos com Maior Margem</h3>
+          <div id="overview-top-margin" class="insight-list"></div>
+        </div>
+        <div class="insight-card">
+          <h3>Top 10 — Menor Margem / Prejuízo</h3>
+          <div id="overview-low-margin" class="insight-list"></div>
         </div>
       </div>
     </section>

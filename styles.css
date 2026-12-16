@@ -896,5 +896,36 @@ body {
   background: #ef4444;
 }
 
+/* Resumo Geral — Graficos */
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.chart-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-card h3 {
+  font-size: 14.5px;
+  color: var(--wine-dark);
+  margin-bottom: 10px;
+  border-bottom: 1px solid #f3e8ef;
+  padding-bottom: 6px;
+}
+
+.chart-wrap {
+  position: relative;
+  height: 270px;
+  width: 100%;
+}
+
+
 
 

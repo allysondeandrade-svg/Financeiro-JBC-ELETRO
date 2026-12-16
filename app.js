@@ -792,6 +792,7 @@ function refreshUI() {
   populateMarketplaceFilter();
   renderOrdersTable();
   renderConfigSection();
+  renderOverviewPage();
 }
 
 // =========================================================
@@ -1028,6 +1029,9 @@ function switchTab(tabName) {
   document.querySelectorAll(".tab-panel").forEach(p => {
     p.classList.toggle("active", p.id === `tab-${tabName}`);
   });
+  if (tabName === "overview") {
+    renderOverviewPage();
+  }
 }
 
 document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -1423,3 +1427,210 @@ document.getElementById("btn-detail-export").addEventListener("click", () => {
   XLSX.utils.book_append_sheet(wb, ws, state.activePlatform.slice(0, 31));
   XLSX.writeFile(wb, `${state.activePlatform.replace(/\s+/g, "_")}_JBC_ELETRO.xlsx`);
 });
+
+// =========================================================
+// ABA RESUMO GERAL (GRAFICOS + RANKINGS + USUARIOS)
+// =========================================================
+const chartInstances = {
+  platforms: null,
+  deliveries: null,
+  profitPlatform: null
+};
+
+document.getElementById("btn-overview-sync").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
+
+function renderOverviewPage() {
+  const kpisEl = document.getElementById("overview-kpis");
+  if (!kpisEl) return;
+
+  const summaryRows = state.usingDemo ? getDemoSummaryRows() : buildSummaryFromOrders(state.processedOrders);
+  const orders = state.processedOrders;
+
+  let totalFat = 0, totalRec = 0, totalLucroB = 0, totalCom = 0, totalLucroL = 0, totalQtd = 0;
+  summaryRows.forEach(r => {
+    totalFat += r.faturamento;
+    totalRec += r.recebido;
+    totalLucroB += r.lucroBruto;
+    totalCom += r.comissao;
+    totalLucroL += r.lucroLiq;
+    totalQtd += r.qtd;
+  });
+
+  const margemGeral = totalFat > 0 ? totalLucroL / totalFat : 0;
+  const ticketMedio = totalQtd > 0 ? totalFat / totalQtd : 0;
+  const lossOrders = orders.filter(o => o.lucroBruto < 0 || o.lucroLiq < 0).length;
+
+  kpisEl.innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Faturamento Total</div><div class="kpi-value">${formatBRL(totalFat)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Recebido Total</div><div class="kpi-value">${formatBRL(totalRec)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Lucro Líquido</div><div class="kpi-value ${totalLucroL < 0 ? "num-neg" : ""}">${formatBRL(totalLucroL)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Margem Geral</div><div class="kpi-value"><span class="margin-badge ${getMarginColorClass(margemGeral)}">${formatPct(margemGeral)}</span></div></div>
+    <div class="kpi-card"><div class="kpi-label">Ticket Médio</div><div class="kpi-value">${formatBRL(ticketMedio)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Unidades / Prejuízos</div><div class="kpi-value">${totalQtd} <span style="font-size:13px" class="${lossOrders > 0 ? "num-neg" : "muted"}">(${lossOrders} prej.)</span></div></div>
+  `;
+
+  // Mapa de usuario responsavel por plataforma
+  const userByPlatform = {};
+  const colorByPlatform = {};
+  state.platforms.forEach(p => {
+    userByPlatform[p.name] = p.user || "Sem responsável";
+    colorByPlatform[p.name] = p.bg || "#5c1133";
+  });
+
+  // Desempenho por Usuario Responsavel
+  const byUser = {};
+  summaryRows.forEach(r => {
+    const u = userByPlatform[r.name] || "Sem responsável";
+    if (!byUser[u]) byUser[u] = { user: u, fat: 0, lucro: 0, qtd: 0 };
+    byUser[u].fat += r.faturamento;
+    byUser[u].lucro += r.lucroLiq;
+    byUser[u].qtd += r.qtd;
+  });
+
+  const userRows = Object.values(byUser).sort((a, b) => b.fat - a.fat);
+  document.getElementById("overview-users-table").innerHTML = userRows.map(u => {
+    const m = u.fat > 0 ? u.lucro / u.fat : 0;
+    return `
+      <div class="insight-item">
+        <span><strong>${u.user}</strong> (${u.qtd} un)</span>
+        <span>${formatBRL(u.fat)} &middot; <strong class="${u.lucro < 0 ? "num-neg" : ""}">${formatBRL(u.lucro)}</strong> &middot; <span class="margin-badge ${getMarginColorClass(m)}">${formatPct(m)}</span></span>
+      </div>
+    `;
+  }).join("");
+
+  // Rankings de Produtos (a partir dos pedidos carregados)
+  const bySku = {};
+  const byDelivery = {};
+  orders.forEach(o => {
+    const sku = o.produto || "(Sem SKU)";
+    if (!bySku[sku]) bySku[sku] = { sku, qtd: 0, fat: 0, lucro: 0 };
+    bySku[sku].qtd += o.unid;
+    bySku[sku].fat += o.preco;
+    bySku[sku].lucro += o.lucroLiq;
+
+    const ent = o.entrega || "(Sem entrega)";
+    byDelivery[ent] = (byDelivery[ent] || 0) + 1;
+  });
+
+  const skuList = Object.values(bySku).map(s => ({
+    ...s,
+    margem: s.fat > 0 ? s.lucro / s.fat : 0
+  }));
+
+  const topSold = [...skuList].sort((a, b) => b.qtd - a.qtd).slice(0, 10);
+  const topMargin = [...skuList].filter(s => s.fat > 0).sort((a, b) => b.margem - a.margem).slice(0, 10);
+  const lowMargin = [...skuList].filter(s => s.fat > 0).sort((a, b) => a.margem - b.margem).slice(0, 10);
+
+  const emptyMsg = `<span class="muted">Clique em "Sincronizar Planilha" ou importe suas planilhas para ver o ranking de produtos.</span>`;
+
+  document.getElementById("overview-top-sold").innerHTML = topSold.length
+    ? topSold.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span>${formatBRL(p.fat)} &middot; <span class="margin-badge ${getMarginColorClass(p.margem)}">${formatPct(p.margem)}</span></span></div>`).join("")
+    : emptyMsg;
+
+  document.getElementById("overview-top-margin").innerHTML = topMargin.length
+    ? topMargin.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span>${formatBRL(p.lucro)} &middot; <span class="margin-badge ${getMarginColorClass(p.margem)}">${formatPct(p.margem)}</span></span></div>`).join("")
+    : emptyMsg;
+
+  document.getElementById("overview-low-margin").innerHTML = lowMargin.length
+    ? lowMargin.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span class="${p.lucro < 0 ? "num-neg" : ""}">${formatBRL(p.lucro)} &middot; <span class="margin-badge ${getMarginColorClass(p.margem)}">${formatPct(p.margem)}</span></span></div>`).join("")
+    : emptyMsg;
+
+  // Graficos Chart.js
+  if (typeof Chart === "undefined") return;
+
+  // 1. Participacao (%) por Plataforma
+  const activePlatforms = summaryRows.filter(r => r.faturamento > 0);
+  if (chartInstances.platforms) chartInstances.platforms.destroy();
+  chartInstances.platforms = new Chart(document.getElementById("chart-platforms"), {
+    type: "doughnut",
+    data: {
+      labels: activePlatforms.map(r => r.name),
+      datasets: [{
+        data: activePlatforms.map(r => +r.faturamento.toFixed(2)),
+        backgroundColor: activePlatforms.map(r => colorByPlatform[r.name] || "#5c1133"),
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "right", labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const val = ctx.parsed || 0;
+              const pct = totalFat > 0 ? ((val / totalFat) * 100).toFixed(1) : "0.0";
+              return ` ${ctx.label}: ${formatBRL(val)} (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // 2. Formas de Entrega (% Pedidos)
+  const delEntries = Object.entries(byDelivery).sort((a, b) => b[1] - a[1]);
+  const delTotal = delEntries.reduce((acc, [, v]) => acc + v, 0);
+  const delPalette = ["#5c1133", "#2563eb", "#f59e0b", "#16a34a", "#dc2626", "#7c3aed", "#0891b2", "#6b7280"];
+  if (chartInstances.deliveries) chartInstances.deliveries.destroy();
+  chartInstances.deliveries = new Chart(document.getElementById("chart-deliveries"), {
+    type: "doughnut",
+    data: {
+      labels: delEntries.length ? delEntries.map(([k]) => k) : ["Sem pedidos carregados"],
+      datasets: [{
+        data: delEntries.length ? delEntries.map(([, v]) => v) : [1],
+        backgroundColor: delEntries.length ? delEntries.map((_, i) => delPalette[i % delPalette.length]) : ["#e5e7eb"],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "right", labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              if (!delEntries.length) return " Sincronize a planilha para ver entregas";
+              const val = ctx.parsed || 0;
+              const pct = delTotal > 0 ? ((val / delTotal) * 100).toFixed(1) : "0.0";
+              return ` ${ctx.label}: ${val} pedidos (${pct}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // 3. Lucro Liquido por Plataforma
+  if (chartInstances.profitPlatform) chartInstances.profitPlatform.destroy();
+  chartInstances.profitPlatform = new Chart(document.getElementById("chart-profit-platform"), {
+    type: "bar",
+    data: {
+      labels: activePlatforms.map(r => r.name),
+      datasets: [{
+        label: "Lucro Líquido (R$)",
+        data: activePlatforms.map(r => +r.lucroLiq.toFixed(2)),
+        backgroundColor: activePlatforms.map(r => r.lucroLiq < 0 ? "#dc2626" : (colorByPlatform[r.name] || "#16a34a")),
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${formatBRL(ctx.parsed.y)}`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { font: { size: 10 } } },
+        y: { ticks: { callback: v => `R$ ${v}` } }
+      }
+    }
+  });
+}
