@@ -1851,6 +1851,8 @@ function openPlatformDetail(platformName) {
   document.getElementById("detail-filter-loss").checked = false;
   document.getElementById("detail-filter-dup").checked = false;
   document.getElementById("detail-filter-missing-sku").checked = false;
+  const platSkuChk = document.getElementById("detail-filter-platform-sku");
+  if (platSkuChk) platSkuChk.checked = false;
 
   // Mostra a secao de detalhes sem destacar nenhuma aba fixa
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -2038,12 +2040,27 @@ function renderDetailOrdersTable(allOrders) {
   const onlyLoss = document.getElementById("detail-filter-loss").checked;
   const onlyDup = document.getElementById("detail-filter-dup").checked;
   const onlyMissingSku = document.getElementById("detail-filter-missing-sku").checked;
+  const onlyPlatformSku = document.getElementById("detail-filter-platform-sku")?.checked || false;
+
+  const isPlatformSku = o => {
+    const p = String(o.produto || "").trim();
+    const isEmpty = !p || p === "(SKU não encontrado)";
+    const hint = state.platformSkuHints[o.pedido] || "";
+    if (o.skuFromPlatform) return true;
+    if (hint && (isEmpty || p.toLowerCase() === hint.toLowerCase())) return true;
+    if (!isEmpty && state.skuList.length > 0) {
+      const lower = p.toLowerCase();
+      return !state.skuList.some(s => String(s).trim().toLowerCase() === lower);
+    }
+    return false;
+  };
 
   let list = allOrders.filter(o => {
     if (delivery && (o.entrega || "(Sem entrega)") !== delivery) return false;
     if (onlyLoss && !(o.lucroBruto < 0 || o.lucroLiq < 0)) return false;
     if (onlyDup && o.duplicado !== "X") return false;
     if (onlyMissingSku && !isMissingSku(o)) return false;
+    if (onlyPlatformSku && !isPlatformSku(o)) return false;
     if (search) {
       const hay = `${o.pedido} ${o.produto} ${o.situacao || ""} ${o.entrega || ""}`.toLowerCase();
       if (!hay.includes(search)) return false;
@@ -2079,7 +2096,7 @@ function renderDetailOrdersTable(allOrders) {
           const hintSku = state.platformSkuHints[o.pedido] || "";
           const isEmpty = !o.produto || o.produto === "(SKU não encontrado)";
           const displaySku = isEmpty && hintSku ? hintSku : (o.produto || "");
-          const fromPlat = Boolean(o.skuFromPlatform || (isEmpty && hintSku));
+          const fromPlat = isPlatformSku(o);
           const badge = fromPlat
             ? `<span class="sku-platform-badge" title="SKU Importado da plataforma">!</span>`
             : "";
@@ -2161,7 +2178,7 @@ document.getElementById("btn-detail-reset-cols").addEventListener("click", () =>
 });
 
 // Filtros da pagina de detalhes
-["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku"].forEach(id => {
+["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku", "detail-filter-platform-sku"].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener(el.type === "text" ? "input" : "change", () => {
     renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
