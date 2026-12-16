@@ -49,6 +49,7 @@
         <button class="tab-btn" data-tab="compare">Comparar Meses</button>
         <button class="tab-btn" data-tab="import">Importar Planilhas</button>
         <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
+        <button class="tab-btn" data-tab="returns">Devoluções (<span id="returns-count">0</span>)</button>
         <button class="tab-btn" data-tab="logs">Registros</button>
         <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
       </nav>
@@ -523,6 +524,10 @@
             <input type="checkbox" id="detail-filter-platform-sku" />
             Somente SKU da plataforma (<span class="sku-platform-badge" style="width:14px;height:14px;font-size:10px">!</span>)
           </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="detail-filter-return" />
+            Somente com devolução
+          </label>
         </div>
         <span class="muted">Clique em qualquer campo editável para alterar — salva direto na planilha Google.</span>
       </div>
@@ -579,6 +584,77 @@
         </div>
       </div>
     </section>
+
+    <!-- ABA DEVOLUCOES -->
+    <section id="tab-returns" class="tab-panel">
+      <div class="kpi-grid" style="margin-bottom:16px">
+        <div class="kpi-card">
+          <span class="kpi-label">Total de Devoluções</span>
+          <strong class="kpi-value" id="ret-kpi-total">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Aprovadas (!)</span>
+          <strong class="kpi-value" id="ret-kpi-aprovada" style="color:#ca8a04">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Disputa Aprovada (👍)</span>
+          <strong class="kpi-value" id="ret-kpi-disputa" style="color:#16a34a">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Em Devolução (↩)</span>
+          <strong class="kpi-value" id="ret-kpi-emdev" style="color:#ca8a04">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Cancelada Comprador (👍)</span>
+          <strong class="kpi-value" id="ret-kpi-cancelada" style="color:#7c3aed">0</strong>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="filters">
+          <input id="search-returns" class="input" type="search" placeholder="Buscar por pedido, SKU, plataforma ou motivo..." />
+          <select id="filter-return-status" class="input">
+            <option value="">Todos os Status</option>
+            <option value="aprovada">Aprovada (!)</option>
+            <option value="disputa">Disputa aprovada (👍 verde)</option>
+            <option value="em_devolucao">Em devolução (↩)</option>
+            <option value="cancelada">Solicitação cancelada pelo comprador (👍 roxo)</option>
+          </select>
+          <select id="filter-return-presence" class="input">
+            <option value="">Todos os pedidos</option>
+            <option value="in_orders">Presentes na lista de pedidos</option>
+            <option value="only_returns">Apenas em Devoluções</option>
+          </select>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-export-returns" class="btn btn-primary" type="button">Exportar Devoluções (.xlsx)</button>
+          <button id="btn-clear-returns" class="btn btn-danger-outline" type="button">Limpar Devoluções</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Selo</th>
+                <th>Pedido</th>
+                <th>Plataforma</th>
+                <th>SKU</th>
+                <th>Status da Devolução / Reembolso</th>
+                <th>Solução</th>
+                <th>Motivo da Devolução</th>
+                <th>Valor Final</th>
+                <th>Na Lista?</th>
+              </tr>
+            </thead>
+            <tbody id="returns-tbody">
+              <tr><td colspan="9" class="empty-cell">Nenhuma planilha de devolução importada ainda. Suba na aba "Importar Planilhas" (card 4. Devolução).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Barra de carregamento/salvamento no canto inferior direito -->
@@ -605,6 +681,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261216l"></script>
+  <script src="app.js?v=20261216m"></script>
 </body>
 </html>

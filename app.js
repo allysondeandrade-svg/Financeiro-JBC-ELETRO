@@ -98,6 +98,7 @@ const state = {
   salesMap: {},       // { cod_pedido: { sku, loja, liqMkt } }
   upsellerMap: {},    // { cod_pedido: metodo_envio }
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
+  returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   processedOrders: [],
   usingDemo: true
@@ -803,6 +804,22 @@ async function handleBulkFiles(fileList) {
         continue;
       }
 
+      // 1.7) Verifica se e Planilha de Devolucao Shopee (Status da Devolucao / Reembolso + Motivo da Devolucao)
+      const retHeader = findHeaderRow(firstSheetRows, ["iddopedido", "statusdadevolucao"]);
+      if (retHeader) {
+        const count = parseReturnsFromRows(firstSheetRows, retHeader, file.name);
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "sales",
+          platform: "Devoluções",
+          rows: [],
+          count
+        });
+        appendLog(`[Massa] ${file.name} -> Devoluções carregadas (${count} registros).`);
+        continue;
+      }
+
       // 1.8) Verifica se e Planilha UpSeller (Export_Order... -> Metodo de Envio)
       const upsellerHeader = findHeaderRow(firstSheetRows, ["ndepedidodaplataforma", "metododeenvio"]);
       if (upsellerHeader) {
@@ -1376,6 +1393,7 @@ function saveToLocalStorage() {
   safeSet("jbc_sales_map", JSON.stringify(state.salesMap));
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
+  safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
@@ -1444,6 +1462,19 @@ function loadFromLocalStorage() {
     if (savedUpsellerSku) {
       const parsed = JSON.parse(savedUpsellerSku);
       if (parsed && typeof parsed === "object") state.upsellerSkuMap = parsed;
+    }
+    const savedReturns = localStorage.getItem("jbc_returns_map");
+    if (savedReturns) {
+      const parsed = JSON.parse(savedReturns);
+      if (parsed && typeof parsed === "object") {
+        state.returnsMap = parsed;
+        const rCount = Object.keys(state.returnsMap).length;
+        const statusRet = document.getElementById("status-returns");
+        if (statusRet && rCount > 0) {
+          statusRet.textContent = `Devoluções em memória: ${rCount} pedido(s) salvo(s).`;
+          statusRet.classList.add("ok");
+        }
+      }
     }
     const savedPlatHints = localStorage.getItem("jbc_platform_sku_hints");
     if (savedPlatHints) {
@@ -1935,6 +1966,8 @@ function openPlatformDetail(platformName) {
   document.getElementById("detail-filter-missing-sku").checked = false;
   const platSkuChk = document.getElementById("detail-filter-platform-sku");
   if (platSkuChk) platSkuChk.checked = false;
+  const retChk = document.getElementById("detail-filter-return");
+  if (retChk) retChk.checked = false;
 
   // Mostra a secao de detalhes sem destacar nenhuma aba fixa
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -2123,6 +2156,7 @@ function renderDetailOrdersTable(allOrders) {
   const onlyDup = document.getElementById("detail-filter-dup").checked;
   const onlyMissingSku = document.getElementById("detail-filter-missing-sku").checked;
   const onlyPlatformSku = document.getElementById("detail-filter-platform-sku")?.checked || false;
+  const onlyReturn = document.getElementById("detail-filter-return")?.checked || false;
 
   const isPlatformSku = o => {
     const p = String(o.produto || "").trim();
@@ -2143,6 +2177,7 @@ function renderDetailOrdersTable(allOrders) {
     if (onlyDup && o.duplicado !== "X") return false;
     if (onlyMissingSku && !isMissingSku(o)) return false;
     if (onlyPlatformSku && !isPlatformSku(o)) return false;
+    if (onlyReturn && !state.returnsMap[o.pedido]) return false;
     if (search) {
       const hay = `${o.pedido} ${o.produto} ${o.situacao || ""} ${o.entrega || ""}`.toLowerCase();
       if (!hay.includes(search)) return false;
@@ -2200,8 +2235,10 @@ function renderDetailOrdersTable(allOrders) {
           if (curP && !pOpts.includes(curP)) pOpts.push(curP);
           return `<td><select class="inline-edit" data-field="p" style="width:108px">${pOpts.map(opt => `<option value="${opt}" ${curP === opt ? "selected" : ""}>${opt}</option>`).join("")}</select></td>`;
         }
-        case "pedido":
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+        case "pedido": {
+          const retBadge = renderReturnBadgeHtml(state.returnsMap[o.pedido]);
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${retBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+        }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
         case "entrega":
@@ -2260,7 +2297,7 @@ document.getElementById("btn-detail-reset-cols").addEventListener("click", () =>
 });
 
 // Filtros da pagina de detalhes
-["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku", "detail-filter-platform-sku"].forEach(id => {
+["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku", "detail-filter-platform-sku", "detail-filter-return"].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener(el.type === "text" ? "input" : "change", () => {
     renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
@@ -3169,6 +3206,228 @@ document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", 
 });
 
 // =========================================================
+// DEVOLUCOES (SHOPEE E OUTRAS PLATAFORMAS)
+// =========================================================
+function getReturnBadgeInfo(status) {
+  const norm = normalizeHeader(status || "");
+  if (norm.includes("disputa") && norm.includes("aprovada")) {
+    return { key: "disputa", icon: "👍", cls: "return-badge-green", label: "Disputa aprovada" };
+  }
+  if (norm.includes("cancelada")) {
+    return { key: "cancelada", icon: "👍", cls: "return-badge-purple", label: "Solicitação cancelada pelo comprador" };
+  }
+  if (norm.includes("emdevolucao") || norm.includes("devolucao")) {
+    return { key: "em_devolucao", icon: "↩", cls: "return-badge-yellow", label: "Em devolução" };
+  }
+  if (norm.includes("aprovada")) {
+    return { key: "aprovada", icon: "!", cls: "return-badge-yellow", label: "Aprovada" };
+  }
+  return { key: "aprovada", icon: "!", cls: "return-badge-yellow", label: status || "Devolução" };
+}
+
+function renderReturnBadgeHtml(ret) {
+  if (!ret) return "";
+  const info = getReturnBadgeInfo(ret.status);
+  const tip = [
+    `Status: ${ret.status || info.label}`,
+    ret.motivo ? `Motivo: ${ret.motivo}` : "",
+    ret.solucao ? `Solução: ${ret.solucao}` : ""
+  ].filter(Boolean).join(" | ").replace(/"/g, "&quot;");
+  return `<span class="return-badge ${info.cls}" title="${tip}">${info.icon}</span>`;
+}
+
+function parseReturnsFromRows(rows, headerInfo, fileName) {
+  const h = headerInfo.headers;
+  const idxPed = colIndexByHeader(h, ["iddopedido"]);
+  const idxStatus = colIndexByHeader(h, ["statusdadevolucaoreembolso", "statusdadevolucao"]);
+  const idxSolucao = colIndexByHeader(h, ["solucaopararetornoereembolso", "solucaopararetorno", "solucao"]);
+  const idxMotivo = colIndexByHeader(h, ["motivodadevolucao", "motivo"]);
+  const idxValor = colIndexByHeader(h, ["valordoreembolso", "valortotal", "precodoproduto", "total"]);
+  const idxSkuCol = colIndexByHeader(h, ["skuproduto", "sku", "nomedoproduto"]);
+  const detectedPlat = detectPlatformFromFilename(fileName) || "Shopee JBC";
+
+  let count = 0;
+  for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
+    const row = rows[r];
+    const ped = cleanOrderId(row[idxPed !== -1 ? idxPed : 1]);
+    if (!ped) continue;
+    const status = String(row[idxStatus !== -1 ? idxStatus : 11] || "").trim();
+    const solucao = String(row[idxSolucao !== -1 ? idxSolucao : 14] || "").trim();
+    const motivo = String(row[idxMotivo !== -1 ? idxMotivo : 15] || "").trim();
+    const valorPlanilha = idxValor !== -1 ? parseNumber(row[idxValor]) : 0;
+    const skuPlanilha = idxSkuCol !== -1 ? String(row[idxSkuCol] || "").trim() : "";
+
+    state.returnsMap[ped] = {
+      pedido: ped,
+      plataforma: detectedPlat,
+      status,
+      solucao,
+      motivo,
+      sku: skuPlanilha,
+      valorPlanilha
+    };
+    count++;
+  }
+
+  saveToLocalStorage();
+  const statusEl = document.getElementById("status-returns");
+  if (statusEl) {
+    statusEl.textContent = `Devoluções salvas: ${Object.keys(state.returnsMap).length} pedido(s) indexado(s).`;
+    statusEl.classList.add("ok");
+  }
+  renderReturnsPage();
+  if (state.activePlatform) renderPlatformDetail();
+  return count;
+}
+
+document.getElementById("file-returns")?.addEventListener("change", async e => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  const statusEl = document.getElementById("status-returns");
+  let totalAdded = 0;
+  try {
+    for (const file of files) {
+      const wb = await readWorkbook(file);
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+      const headerInfo = findHeaderRow(rows, ["iddopedido", "statusdadevolucao"]) || findHeaderRow(rows, ["iddopedido"]);
+      if (!headerInfo) {
+        throw new Error(`Cabeçalho 'ID do pedido' não encontrado em ${file.name}.`);
+      }
+      totalAdded += parseReturnsFromRows(rows, headerInfo, file.name);
+      appendLog(`[Devoluções] ${file.name} importada (${totalAdded} registros).`);
+    }
+    setSaveToast("saved", `${totalAdded} devolução(ões) importada(s) com sucesso!`);
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Erro ao ler Devoluções: ${err.message}`;
+  } finally {
+    e.target.value = "";
+  }
+});
+
+function renderReturnsPage() {
+  const tbody = document.getElementById("returns-tbody");
+  const countBadge = document.getElementById("returns-count");
+  const allRets = Object.values(state.returnsMap || {});
+  if (countBadge) countBadge.textContent = allRets.length;
+  if (!tbody) return;
+
+  // Indice rapido dos pedidos atuais da planilha
+  const orderById = {};
+  state.processedOrders.forEach(o => {
+    if (o.pedido) orderById[o.pedido] = o;
+  });
+
+  // KPIs
+  let cAprov = 0, cDisp = 0, cEmDev = 0, cCanc = 0;
+  const enriched = allRets.map(r => {
+    const info = getReturnBadgeInfo(r.status);
+    if (info.key === "aprovada") cAprov++;
+    else if (info.key === "disputa") cDisp++;
+    else if (info.key === "em_devolucao") cEmDev++;
+    else if (info.key === "cancelada") cCanc++;
+
+    const ord = orderById[r.pedido];
+    const sale = state.salesMap[r.pedido];
+    const sku = (ord && ord.produto && ord.produto !== "(SKU não encontrado)")
+      ? ord.produto
+      : ((sale && sale.sku) || state.upsellerSkuMap[r.pedido] || r.sku || "(Sem SKU)");
+    const plataforma = (ord && ord.marketplace) || (sale && sale.loja) || r.plataforma || "Shopee JBC";
+    const valorFinal = ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0));
+    const inOrders = Boolean(ord);
+    return { ...r, badgeInfo: info, sku, plataforma, valorFinal, inOrders };
+  });
+
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setTxt("ret-kpi-total", allRets.length);
+  setTxt("ret-kpi-aprovada", cAprov);
+  setTxt("ret-kpi-disputa", cDisp);
+  setTxt("ret-kpi-emdev", cEmDev);
+  setTxt("ret-kpi-cancelada", cCanc);
+
+  const q = (document.getElementById("search-returns")?.value || "").trim().toLowerCase();
+  const statusFilter = document.getElementById("filter-return-status")?.value || "";
+  const presenceFilter = document.getElementById("filter-return-presence")?.value || "";
+
+  const filtered = enriched.filter(r => {
+    if (statusFilter && r.badgeInfo.key !== statusFilter) return false;
+    if (presenceFilter === "in_orders" && !r.inOrders) return false;
+    if (presenceFilter === "only_returns" && r.inOrders) return false;
+    if (q) {
+      const hay = `${r.pedido} ${r.sku} ${r.plataforma} ${r.status} ${r.solucao} ${r.motivo}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Nenhuma devolução encontrada com os filtros selecionados.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(r => `
+    <tr>
+      <td>${renderReturnBadgeHtml(r)}</td>
+      <td><code>${r.pedido}</code></td>
+      <td>${r.plataforma}</td>
+      <td><strong>${r.sku}</strong></td>
+      <td>${r.status || "-"}</td>
+      <td>${r.solucao || "-"}</td>
+      <td style="text-align:left">${r.motivo || "-"}</td>
+      <td class="${r.valorFinal < 0 ? "num-neg" : ""}">${formatBRL(r.valorFinal)}</td>
+      <td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span class="muted">Apenas Devolução</span>'}</td>
+    </tr>
+  `).join("");
+}
+
+["search-returns", "filter-return-status", "filter-return-presence"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(el.tagName === "INPUT" ? "input" : "change", renderReturnsPage);
+});
+document.querySelector('[data-tab="returns"]')?.addEventListener("click", renderReturnsPage);
+
+document.getElementById("btn-clear-returns")?.addEventListener("click", () => {
+  if (!confirm("Deseja limpar todas as devoluções carregadas da memória?")) return;
+  state.returnsMap = {};
+  saveToLocalStorage();
+  const statusEl = document.getElementById("status-returns");
+  if (statusEl) {
+    statusEl.textContent = "Nenhum arquivo carregado";
+    statusEl.classList.remove("ok");
+  }
+  renderReturnsPage();
+  if (state.activePlatform) renderPlatformDetail();
+});
+
+document.getElementById("btn-export-returns")?.addEventListener("click", () => {
+  const allRets = Object.values(state.returnsMap || {});
+  if (!allRets.length) {
+    showPopup("Aviso", "Nenhuma devolução para exportar.", true);
+    return;
+  }
+  const orderById = {};
+  state.processedOrders.forEach(o => { if (o.pedido) orderById[o.pedido] = o; });
+  const rows = allRets.map(r => {
+    const ord = orderById[r.pedido];
+    const sale = state.salesMap[r.pedido];
+    return {
+      "Pedido": r.pedido,
+      "Plataforma": (ord && ord.marketplace) || (sale && sale.loja) || r.plataforma,
+      "SKU": (ord && ord.produto) || (sale && sale.sku) || state.upsellerSkuMap[r.pedido] || r.sku || "",
+      "Status da Devolução / Reembolso": r.status,
+      "Solução": r.solucao,
+      "Motivo da Devolução": r.motivo,
+      "Valor Final": ord ? ord.recebido : (r.valorPlanilha || 0),
+      "Na Lista de Pedidos": ord ? "Sim" : "Apenas Devolução"
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Devoluções");
+  XLSX.writeFile(wb, `Devolucoes_JBC_${state.activeMonth}.xlsx`);
+});
+
+// =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
 const savedTheme = localStorage.getItem("jbc_theme_color");
@@ -3183,4 +3442,5 @@ populateMarketplaceFilter();
 loadFromLocalStorage();
 renderSkuDatalist();
 refreshUI();
+renderReturnsPage();
 ensureSkuListLoaded();
