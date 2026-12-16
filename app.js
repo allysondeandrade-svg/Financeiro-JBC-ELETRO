@@ -807,7 +807,8 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     };
   });
 
-  state.processedOrders = processed;
+  // Acumula localmente (nao apaga plataformas ja carregadas)
+  state.processedOrders = [...state.processedOrders, ...processed];
   state.usingDemo = false;
   saveToLocalStorage();
   refreshUI();
@@ -831,6 +832,13 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Falha ao gravar na planilha");
+
+      // Limpa a fila de importacao para o proximo lote e recarrega TODOS os pedidos da aba no Sheets
+      state.bulkQueue = [];
+      state.incomeRows = [];
+      renderBulkQueue();
+      await loadOrdersFromGoogleSheet(true);
+
       setSaveToast("saved", `${data.appended} pedidos gravados na aba ${data.sheet}!`);
       appendLog(`[Sheets] ${data.appended} pedidos gravados na aba "${data.sheet}" (a partir da linha ${data.startRow}).`);
       showPopup(
