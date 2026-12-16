@@ -406,7 +406,7 @@ function appendOrdersToSheet_(payload) {
     writeCol_(idxProd, function (o) {
       var p = String(o.produto || "").trim();
       if (!p || p === "(SKU não encontrado)") return "";
-      return validSkuMap[p.toLowerCase()] || "";
+      return validSkuMap[p.toLowerCase()] || p;
     });
     writeCol_(idxPreco, function (o) { return Number(o.preco) || 0; });
     writeCol_(idxRec, function (o) { return Number(o.recebido) || 0; });
