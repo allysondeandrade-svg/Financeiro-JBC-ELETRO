@@ -746,6 +746,7 @@ async function handleBulkFiles(fileList) {
         const h = upsellerHeader.headers;
         const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
         const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
+        state.upsellerMap = {};
         let count = 0;
         for (let r = upsellerHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
           const ped = cleanOrderId(firstSheetRows[r][idxPed]);
@@ -782,6 +783,7 @@ async function handleBulkFiles(fileList) {
         const idxSku = colIndexByHeader(h, ["skuproduto"]);
         const idxLoja = colIndexByHeader(h, ["loja"]);
         const idxLiq = colIndexByHeader(h, ["liqmktp"]);
+        state.salesMap = {};
         let count = 0;
         for (let r = salesHeader.rowIndex + 1; r < firstRows.length; r++) {
           const cod = cleanOrderId(firstRows[r][idxCod]);
@@ -951,16 +953,40 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     appendLog("[Aviso] Oquesobra ainda não está salvo na memória (0 pedidos). Suba a planilha ExportacaoDeVendasOquesobra uma vez para fazer o PROCV de SKU e LIQ MKT P.");
   }
 
+  // Garante que existingOrders contem todos os pedidos ja carregados na aba do mes
+  state.processedOrders.forEach(o => { if (o.pedido) state.existingOrders.add(o.pedido); });
+
+  const onlyNew = document.getElementById("chk-only-new-orders")?.checked !== false;
+  let rowsToProcess = state.incomeRows;
+  let skippedExisting = 0;
+  if (onlyNew && state.existingOrders.size > 0) {
+    rowsToProcess = state.incomeRows.filter(r => {
+      if (state.existingOrders.has(r.pedido)) {
+        skippedExisting++;
+        return false;
+      }
+      return true;
+    });
+    if (skippedExisting > 0) {
+      appendLog(`[Filtro] ${skippedExisting} pedido(s) já existente(s) na planilha foram ignorados (adicionando apenas ${rowsToProcess.length} novo(s)).`);
+    }
+    if (rowsToProcess.length === 0) {
+      appendLog("[OK] Todos os pedidos deste arquivo já estão gravados na planilha. Nenhum pedido novo para adicionar.");
+      showPopup("Tudo atualizado", `Todos os ${skippedExisting} pedidos já estavam gravados na aba ${state.activeMonth}. Nenhum pedido novo foi adicionado.`);
+      return;
+    }
+  }
+
   // Contagem de ocorrencias para regra de duplicidade (X vermelho)
   const counts = {};
-  state.incomeRows.forEach(r => {
+  rowsToProcess.forEach(r => {
     counts[r.pedido] = (counts[r.pedido] || 0) + 1;
   });
 
   let skuMatched = 0;
   let dupCount = 0;
 
-  const processed = state.incomeRows.map(r => {
+  const processed = rowsToProcess.map(r => {
     const sale = state.salesMap[r.pedido];
     let sku = sale ? sale.sku : "";
     let skuFromPlatform = false;

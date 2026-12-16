@@ -309,6 +309,10 @@
 
       <div class="process-bar">
         <button id="btn-process" class="btn btn-primary btn-lg">Processar Cruzamento e Calcular</button>
+        <label class="checkbox-label" title="Se marcado, pedidos que já existem na aba do mês na planilha Google serão ignorados (útil ao subir relatório de 1 a 30 depois de já ter subido de 1 a 15).">
+          <input id="chk-only-new-orders" type="checkbox" checked />
+          Adicionar apenas pedidos novos (ignorar já gravados)
+        </label>
         <button id="btn-clear-data" class="btn btn-danger-outline">Limpar Dados Locais</button>
         <button id="btn-clear-sheet" class="btn btn-danger-outline" type="button">Zerar Aba na Planilha Google</button>
       </div>
@@ -596,6 +600,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261216f"></script>
+  <script src="app.js?v=20261216g"></script>
 </body>
 </html>
