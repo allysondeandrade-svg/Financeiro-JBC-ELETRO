@@ -1004,8 +1004,8 @@ document.getElementById("btn-sync-pull").addEventListener("click", async () => {
       statusEl.classList.add("ok");
       showPopup("Carregado da Planilha Google!", `${state.platforms.length} plataformas sincronizadas com sucesso.`);
     } else {
-      statusEl.textContent = "A aba Plataformas_Usuarios na planilha está vazia.";
-      showPopup("Aba vazia", "A aba Plataformas_Usuarios na planilha ainda não tem dados.", true);
+      statusEl.textContent = "A aba PU na planilha está vazia.";
+      showPopup("Aba vazia", "A aba PU na planilha ainda não tem dados.", true);
     }
   } catch (err) {
     statusEl.textContent = `Erro ao carregar da planilha: ${err.message}`;

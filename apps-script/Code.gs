@@ -4,7 +4,7 @@
  * 2) Leitura e edição direta de pedidos na aba mensal (padrão: "Jan"), sempre por cabeçalho.
  */
 
-const PLATFORMS_SHEET_NAME = "Plataformas_Usuarios";
+const PLATFORMS_SHEET_NAME = "PU";
 const DEFAULT_ORDERS_SHEET = "Jan";
 
 function normalizeHeader_(str) {
@@ -19,6 +19,12 @@ function getOrCreatePlatformsSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(PLATFORMS_SHEET_NAME);
   if (!sheet) {
+    // Se ainda existir a aba antiga "Plataformas_Usuarios", renomeia para "PU" sem perder dados
+    const legacy = ss.getSheetByName("Plataformas_Usuarios");
+    if (legacy) {
+      legacy.setName(PLATFORMS_SHEET_NAME);
+      return legacy;
+    }
     sheet = ss.insertSheet(PLATFORMS_SHEET_NAME);
     sheet.getRange(1, 1, 1, 2).setValues([["Plataforma", "Usuário Responsável"]]);
     sheet.getRange(1, 1, 1, 2).setFontWeight("bold").setBackground("#5c1133").setFontColor("#ffffff");
