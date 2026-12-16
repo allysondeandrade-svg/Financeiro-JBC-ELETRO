@@ -1138,6 +1138,82 @@ body {
   font-weight: 500;
 }
 
+/* Importacao em Massa */
+.bulk-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.bulk-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.bulk-header h2 {
+  font-size: 16px;
+  margin: 6px 0 4px;
+}
+
+.bulk-drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 280px;
+  padding: 16px 22px;
+  border: 2px dashed var(--wine-dark);
+  border-radius: 8px;
+  background: #fdf2f8;
+  color: var(--wine-dark);
+  cursor: pointer;
+  text-align: center;
+  font-size: 13px;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.bulk-drop-zone:hover,
+.bulk-drop-zone.dragover {
+  background: #fce7f3;
+}
+
+.bulk-drop-zone span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.bulk-drop-zone input[type="file"] {
+  display: none;
+}
+
+.type-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #f3e8ef;
+  color: var(--wine-dark);
+}
+
+.type-pill.sales {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.type-pill.base {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+
 
 
 

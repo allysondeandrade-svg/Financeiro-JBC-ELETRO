@@ -162,6 +162,41 @@
 
     <!-- ABA 2: IMPORTACAO DE PLANILHAS -->
     <section id="tab-import" class="tab-panel">
+      <!-- Importacao em Massa Inteligente -->
+      <div class="bulk-card">
+        <div class="bulk-header">
+          <div>
+            <span class="step-tag">Importação em Massa (Automática)</span>
+            <h2>Arraste ou selecione várias planilhas de uma vez</h2>
+            <p class="muted">
+              O sistema identifica automaticamente cada arquivo pelo <strong>nome</strong> (ex.: <em>Shopee JBC.xlsx</em>, <em>Mercado Livre Jeremias.xlsx</em>) e pelos <strong>cabeçalhos</strong> (Base de Custos, Income Shopee ou Relatório de Vendas para PROCV).
+            </p>
+          </div>
+          <label class="bulk-drop-zone" id="bulk-drop-zone">
+            <input type="file" id="file-bulk" accept=".xlsx,.xls,.csv" multiple />
+            <strong>+ Selecionar / Arrastar Planilhas (.xlsx, .csv)</strong>
+            <span>Pode selecionar vários arquivos ao mesmo tempo</span>
+          </label>
+        </div>
+
+        <div id="bulk-queue-wrap" hidden>
+          <div class="table-scroll" style="margin-top:12px">
+            <table class="orders-table">
+              <thead>
+                <tr>
+                  <th>Arquivo</th>
+                  <th>Tipo Detectado</th>
+                  <th>Plataforma Identificada</th>
+                  <th>Registros</th>
+                  <th style="width:80px">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="bulk-queue-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div class="import-grid">
         <div class="upload-card">
           <div class="step-tag">1. Planilha Base (Custos)</div>

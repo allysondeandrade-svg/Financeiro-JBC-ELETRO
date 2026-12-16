@@ -85,6 +85,7 @@ const state = {
   costMap: {},        // { sku_normalizado: custo }
   existingOrders: new Set(),
   incomeRows: [],
+  bulkQueue: [],      // [{ id, fileName, type, platform, rows, count }]
   salesMap: {},       // { cod_pedido: { sku, loja } }
   processedOrders: [],
   usingDemo: true
@@ -570,6 +571,218 @@ document.getElementById("file-sales").addEventListener("change", async e => {
 });
 
 // =========================================================
+// IMPORTACAO EM MASSA COM DETECCAO AUTOMATICA
+// =========================================================
+function detectPlatformFromFilename(fileName) {
+  const normFile = normalizeHeader(fileName.replace(/\.[^.]+$/, ""));
+  // Ordena do nome mais longo para o mais curto para evitar falso positivo (ex: "Shopee JBC" antes de "Shopee")
+  const sorted = [...state.platforms].sort((a, b) => b.name.length - a.name.length);
+  for (const p of sorted) {
+    const normPlat = normalizeHeader(p.name);
+    if (normPlat && normFile.includes(normPlat)) {
+      return p.name;
+    }
+  }
+  if (normFile.includes("shopee") || normFile.includes("income")) return "Shopee JBC";
+  if (normFile.includes("mercadolivre") || normFile.includes("meli")) return "Mercado Livre JBC";
+  if (normFile.includes("amazon")) return "Amazon JBC";
+  if (normFile.includes("magalu")) return "Magalu JBC";
+  if (normFile.includes("tiktok")) return "Tiktok JBC";
+  if (normFile.includes("pdv") || normFile.includes("facebook")) return "Facebook";
+  return "";
+}
+
+async function handleBulkFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+
+  for (const file of files) {
+    try {
+      const wb = await readWorkbook(file);
+      const sheetNames = wb.SheetNames;
+      const detectedPlatform = detectPlatformFromFilename(file.name);
+
+      // 1) Verifica se e Planilha Income (aba Renda ou cabecalhos Ver + ID do pedido)
+      const rendaSheet = sheetNames.find(n => normalizeHeader(n).includes("renda")) || sheetNames[0];
+      const rendaRows = XLSX.utils.sheet_to_json(wb.Sheets[rendaSheet], { header: 1, defval: "" });
+      const incomeHeader = findHeaderRow(rendaRows, ["ver", "iddopedido"]);
+
+      if (incomeHeader) {
+        const h = incomeHeader.headers;
+        const idxVer = colIndexByHeader(h, ["ver"]);
+        const idxPedido = colIndexByHeader(h, ["iddopedido"]);
+        const idxPreco = colIndexByHeader(h, ["precodoproduto"]);
+        const idxRecebido = colIndexByHeader(h, ["quantiatotallancada"]);
+        const idxEntrega = colIndexByHeader(h, ["nomedatransportadora"]);
+        const idxQtd = colIndexByHeader(h, ["quantidade", "qtd"]);
+
+        const parsed = [];
+        for (let r = incomeHeader.rowIndex + 1; r < rendaRows.length; r++) {
+          const row = rendaRows[r];
+          if (String(row[idxVer] || "").trim().toLowerCase() !== "sku") continue;
+          const pedido = cleanOrderId(row[idxPedido]);
+          if (!pedido) continue;
+          parsed.push({
+            pedido,
+            preco: parseNumber(row[idxPreco]),
+            recebido: parseNumber(row[idxRecebido]),
+            entrega: String(row[idxEntrega] || "").trim(),
+            unid: idxQtd !== -1 && parseNumber(row[idxQtd]) > 0 ? parseNumber(row[idxQtd]) : 1,
+            sourcePlatform: detectedPlatform || "Shopee JBC"
+          });
+        }
+
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "income",
+          platform: detectedPlatform || "Shopee JBC",
+          rows: parsed,
+          count: parsed.length
+        });
+        appendLog(`[Massa] ${file.name} -> Income (${detectedPlatform || "Shopee JBC"}) com ${parsed.length} SKUs.`);
+        continue;
+      }
+
+      // 2) Verifica se e Planilha de Vendas CSV/XLSX (PROCV SKU PRODUTO)
+      const firstRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetNames[0]], { header: 1, defval: "" });
+      const salesHeader = findHeaderRow(firstRows, ["coddopedido", "skuproduto"]);
+      if (salesHeader) {
+        const h = salesHeader.headers;
+        const idxCod = colIndexByHeader(h, ["coddopedido"]);
+        const idxSku = colIndexByHeader(h, ["skuproduto"]);
+        const idxLoja = colIndexByHeader(h, ["loja"]);
+        let count = 0;
+        for (let r = salesHeader.rowIndex + 1; r < firstRows.length; r++) {
+          const cod = cleanOrderId(firstRows[r][idxCod]);
+          if (!cod) continue;
+          state.salesMap[cod] = {
+            sku: String(firstRows[r][idxSku] || "").trim(),
+            loja: idxLoja !== -1 ? String(firstRows[r][idxLoja] || "").trim() : detectedPlatform
+          };
+          count++;
+        }
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "sales",
+          platform: "PROCV (Todas)",
+          rows: [],
+          count
+        });
+        appendLog(`[Massa] ${file.name} -> Relatório de Vendas (PROCV) com ${count} pedidos.`);
+        continue;
+      }
+
+      // 3) Verifica se e Planilha Base (Custos S:T)
+      const baseSheet = sheetNames.includes("Jan") ? "Jan" : sheetNames[0];
+      const baseRows = XLSX.utils.sheet_to_json(wb.Sheets[baseSheet], { header: 1, defval: "" });
+      let skuCount = 0;
+      for (let r = 0; r < baseRows.length; r++) {
+        const sku = String(baseRows[r][18] || "").trim();
+        const cost = parseNumber(baseRows[r][19]);
+        if (sku && cost > 0) {
+          state.costMap[sku.toLowerCase()] = cost;
+          skuCount++;
+        }
+      }
+      if (skuCount > 0) {
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "base",
+          platform: "Base de Custos (S:T)",
+          rows: [],
+          count: skuCount
+        });
+        appendLog(`[Massa] ${file.name} -> Planilha Base carregada (${skuCount} SKUs com custo).`);
+        continue;
+      }
+
+      appendLog(`[Aviso] ${file.name}: formato não reconhecido automaticamente.`);
+    } catch (err) {
+      appendLog(`[Erro] ${file.name}: ${err.message}`);
+    }
+  }
+
+  rebuildIncomeFromBulk();
+  renderBulkQueue();
+}
+
+function rebuildIncomeFromBulk() {
+  const combined = [];
+  state.bulkQueue.forEach(item => {
+    if (item.type === "income") {
+      item.rows.forEach(r => combined.push({ ...r, sourcePlatform: item.platform }));
+    }
+  });
+  if (combined.length > 0) {
+    state.incomeRows = combined;
+  }
+}
+
+function renderBulkQueue() {
+  const wrap = document.getElementById("bulk-queue-wrap");
+  const tbody = document.getElementById("bulk-queue-tbody");
+  if (!wrap || !tbody) return;
+
+  if (!state.bulkQueue.length) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+
+  tbody.innerHTML = state.bulkQueue.map((item, idx) => {
+    const typeLabel = item.type === "income" ? "Income / Pedidos" : item.type === "sales" ? "Vendas (PROCV)" : "Base de Custos";
+    const platCell = item.type === "income"
+      ? `<select class="input" data-bulk-platform="${idx}">${state.platforms.map(p => `<option value="${p.name}" ${p.name === item.platform ? "selected" : ""}>${p.name}</option>`).join("")}</select>`
+      : `<span class="muted">${item.platform}</span>`;
+    return `
+      <tr>
+        <td><strong>${item.fileName}</strong></td>
+        <td><span class="type-pill ${item.type}">${typeLabel}</span></td>
+        <td>${platCell}</td>
+        <td>${item.count}</td>
+        <td><button type="button" class="btn btn-danger-outline btn-sm" data-remove-bulk="${idx}">Remover</button></td>
+      </tr>
+    `;
+  }).join("");
+}
+
+document.getElementById("file-bulk").addEventListener("change", e => {
+  handleBulkFiles(e.target.files);
+  e.target.value = "";
+});
+
+const bulkDropZone = document.getElementById("bulk-drop-zone");
+bulkDropZone.addEventListener("dragover", e => {
+  e.preventDefault();
+  bulkDropZone.classList.add("dragover");
+});
+bulkDropZone.addEventListener("dragleave", () => bulkDropZone.classList.remove("dragover"));
+bulkDropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  bulkDropZone.classList.remove("dragover");
+  handleBulkFiles(e.dataTransfer.files);
+});
+
+document.getElementById("bulk-queue-tbody").addEventListener("change", e => {
+  const sel = e.target.closest("[data-bulk-platform]");
+  if (!sel) return;
+  const idx = Number(sel.dataset.bulkPlatform);
+  state.bulkQueue[idx].platform = sel.value;
+  rebuildIncomeFromBulk();
+});
+
+document.getElementById("bulk-queue-tbody").addEventListener("click", e => {
+  const btn = e.target.closest("[data-remove-bulk]");
+  if (!btn) return;
+  state.bulkQueue.splice(Number(btn.dataset.removeBulk), 1);
+  rebuildIncomeFromBulk();
+  renderBulkQueue();
+});
+
+// =========================================================
 // PROCESSAMENTO (REGRAS DE NEGOCIO)
 // =========================================================
 document.getElementById("btn-process").addEventListener("click", () => {
@@ -590,7 +803,7 @@ document.getElementById("btn-process").addEventListener("click", () => {
   const processed = state.incomeRows.map(r => {
     const sale = state.salesMap[r.pedido];
     const sku = sale ? sale.sku : "";
-    const marketplace = sale && sale.loja ? sale.loja : "Shopee JBC";
+    const marketplace = (sale && sale.loja) ? sale.loja : (r.sourcePlatform || "Shopee JBC");
     if (sku) skuMatched++;
 
     const isDup = counts[r.pedido] >= 2 || state.existingOrders.has(r.pedido);
