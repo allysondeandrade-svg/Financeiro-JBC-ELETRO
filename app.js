@@ -1097,11 +1097,6 @@ document.getElementById("filter-search").addEventListener("input", renderOrdersT
 document.getElementById("filter-marketplace").addEventListener("change", renderOrdersTable);
 document.getElementById("filter-duplicates").addEventListener("change", renderOrdersTable);
 
-// Inicializacao
-populateMarketplaceFilter();
-loadFromLocalStorage();
-refreshUI();
-
 // =========================================================
 // BARRA DE CARREGAMENTO / SALVAMENTO NO CANTO INFERIOR DIREITO
 // =========================================================
@@ -1795,3 +1790,10 @@ function renderOverviewPage() {
     }
   });
 }
+
+// =========================================================
+// INICIALIZACAO FINAL (apos todas as constantes e listeners)
+// =========================================================
+populateMarketplaceFilter();
+loadFromLocalStorage();
+refreshUI();
