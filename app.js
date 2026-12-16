@@ -442,7 +442,7 @@ function parseCsvTextToAoa(text, delimiter) {
         field += ch;
       }
     } else {
-      if (ch === '"') {
+      if (ch === '"' && field.length === 0) {
         inQuotes = true;
       } else if (ch === delimiter) {
         row.push(field);
