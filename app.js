@@ -665,6 +665,58 @@ async function handleBulkFiles(fileList) {
         continue;
       }
 
+      // 1.6) Verifica se e Planilha Mercado Livre (DESCRIPTION + ITEM_ID + GROSS_AMOUNT)
+      const mlHeader = findHeaderRow(firstSheetRows, ["description", "itemid", "grossamount"]);
+      if (mlHeader) {
+        const h = mlHeader.headers;
+        const idxDesc = colIndexByHeader(h, ["description"]);
+        const idxItem = colIndexByHeader(h, ["itemid"]);
+        const idxGross = colIndexByHeader(h, ["grossamount"]);
+        const idxNet = colIndexByHeader(h, ["netcreditamount", "netamount"]);
+        const idxOrder = colIndexByHeader(h, ["orderid"]);
+        const idxPack = colIndexByHeader(h, ["packid"]);
+        const idxExtRef = colIndexByHeader(h, ["externalreference"]);
+        const idxSource = colIndexByHeader(h, ["sourceid"]);
+
+        const parsed = [];
+        for (let r = mlHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
+          const row = firstSheetRows[r];
+          const desc = String(row[idxDesc] || "").trim().toLowerCase();
+          const itemId = String(row[idxItem] || "").trim();
+          if (desc !== "payment" || !itemId) continue;
+
+          const pedido =
+            (idxOrder !== -1 ? cleanOrderId(row[idxOrder]) : "") ||
+            (idxPack !== -1 ? cleanOrderId(row[idxPack]) : "") ||
+            (idxExtRef !== -1 ? cleanOrderId(row[idxExtRef]) : "") ||
+            (idxSource !== -1 ? cleanOrderId(row[idxSource]) : "");
+          if (!pedido) continue;
+
+          parsed.push({
+            pedido,
+            preco: parseNumber(row[idxGross]),
+            recebido: idxNet !== -1 ? parseNumber(row[idxNet]) : 0,
+            useOquesobraLiq: true,
+            situacao: "",
+            entrega: "",
+            unid: 1,
+            sourcePlatform: detectedPlatform || "Mercado Livre JBC"
+          });
+        }
+
+        state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "income",
+          platform: detectedPlatform || "Mercado Livre JBC",
+          rows: parsed,
+          count: parsed.length
+        });
+        appendLog(`[Massa] ${file.name} -> Mercado Livre (${detectedPlatform || "Mercado Livre JBC"}) com ${parsed.length} pedidos (DESCRIPTION=payment e ITEM_ID preenchido).`);
+        continue;
+      }
+
       // 1.8) Verifica se e Planilha UpSeller (Export_Order... -> Metodo de Envio)
       const upsellerHeader = findHeaderRow(firstSheetRows, ["ndepedidodaplataforma", "metododeenvio"]);
       if (upsellerHeader) {
