@@ -2,21 +2,23 @@
 // Financeiro JBC ELETRO — Regras de Negocio e Dashboard
 // =========================================================
 
-const PLATFORMS = [
-  { name: "Facebook", bg: "#2f5597", color: "#ffffff" },
-  { name: "Mercado Livre JBC", bg: "#fff200", color: "#111111" },
-  { name: "Mercado Livre Jeremias", bg: "#f2c94c", color: "#111111" },
-  { name: "Mercado Livre Izabela", bg: "#f7dc6f", color: "#111111" },
-  { name: "Shopee JBC", bg: "#f44336", color: "#ffffff" },
-  { name: "Shopee Allyson", bg: "#ff6d00", color: "#ffffff" },
-  { name: "Shopee Izabela", bg: "#ff6d00", color: "#ffffff" },
-  { name: "Shopee Jeremias", bg: "#994d00", color: "#ffffff" },
-  { name: "Shopee Johnathan", bg: "#d96b6b", color: "#ffffff" },
-  { name: "Amazon JBC", bg: "#424242", color: "#ffffff" },
-  { name: "Amazon Allyson", bg: "#1a1446", color: "#ffffff" },
-  { name: "Amazon Jeremias", bg: "#1a1a1a", color: "#ffffff" },
-  { name: "Magalu JBC", bg: "#0099ff", color: "#ffffff" },
-  { name: "Magalu Jeremias", bg: "#3b82f6", color: "#ffffff" }
+const DEFAULT_USERS = ["Allyson", "Jeremias", "Izabela", "Johnathan"];
+
+const DEFAULT_PLATFORMS = [
+  { name: "Facebook", user: "Allyson", bg: "#2f5597", color: "#ffffff" },
+  { name: "Mercado Livre JBC", user: "Allyson", bg: "#fff200", color: "#111111" },
+  { name: "Mercado Livre Jeremias", user: "Jeremias", bg: "#f2c94c", color: "#111111" },
+  { name: "Mercado Livre Izabela", user: "Izabela", bg: "#f7dc6f", color: "#111111" },
+  { name: "Shopee JBC", user: "Allyson", bg: "#f44336", color: "#ffffff" },
+  { name: "Shopee Allyson", user: "Allyson", bg: "#ff6d00", color: "#ffffff" },
+  { name: "Shopee Izabela", user: "Izabela", bg: "#ff6d00", color: "#ffffff" },
+  { name: "Shopee Jeremias", user: "Jeremias", bg: "#994d00", color: "#ffffff" },
+  { name: "Shopee Johnathan", user: "Johnathan", bg: "#d96b6b", color: "#ffffff" },
+  { name: "Amazon JBC", user: "Allyson", bg: "#424242", color: "#ffffff" },
+  { name: "Amazon Allyson", user: "Allyson", bg: "#1a1446", color: "#ffffff" },
+  { name: "Amazon Jeremias", user: "Jeremias", bg: "#1a1a1a", color: "#ffffff" },
+  { name: "Magalu JBC", user: "Allyson", bg: "#0099ff", color: "#ffffff" },
+  { name: "Magalu Jeremias", user: "Jeremias", bg: "#3b82f6", color: "#ffffff" }
 ];
 
 // Dados iniciais de demonstracao (iguais a foto de referencia)
@@ -39,6 +41,9 @@ const DEMO_SUMMARY = [
 
 // Estado da aplicacao
 const state = {
+  users: [...DEFAULT_USERS],
+  platforms: DEFAULT_PLATFORMS.map(p => ({ ...p })),
+  gasUrl: "",
   costMap: {},        // { sku_normalizado: custo }
   existingOrders: new Set(),
   incomeRows: [],
@@ -100,7 +105,7 @@ function parseNumber(val) {
 // =========================================================
 function buildSummaryFromOrders(orders) {
   const map = {};
-  PLATFORMS.forEach(p => {
+  state.platforms.forEach(p => {
     map[p.name] = {
       name: p.name,
       faturamento: 0,
@@ -114,8 +119,9 @@ function buildSummaryFromOrders(orders) {
   });
 
   orders.forEach(o => {
-    const key = map[o.marketplace] ? o.marketplace : "Shopee JBC";
+    const key = map[o.marketplace] ? o.marketplace : (state.platforms[0]?.name || "Shopee JBC");
     const row = map[key];
+    if (!row) return;
     row.faturamento += o.preco;
     row.recebido += o.recebido;
     row.lucroBruto += o.lucroBruto;
@@ -124,7 +130,27 @@ function buildSummaryFromOrders(orders) {
     row.qtd += o.unid;
   });
 
-  return PLATFORMS.map(p => map[p.name]);
+  return state.platforms.map(p => map[p.name]);
+}
+
+function getDemoSummaryRows() {
+  const demoMap = {};
+  DEMO_SUMMARY.forEach(d => {
+    demoMap[d.name] = d;
+  });
+  return state.platforms.map(p => {
+    if (demoMap[p.name]) return demoMap[p.name];
+    return {
+      name: p.name,
+      faturamento: 0,
+      descontos: 0,
+      recebido: 0,
+      lucroBruto: 0,
+      comissao: 0,
+      lucroLiq: 0,
+      qtd: 0
+    };
+  });
 }
 
 function renderMarketplacesTable(summaryRows) {
@@ -143,7 +169,7 @@ function renderMarketplacesTable(summaryRows) {
   };
 
   summaryRows.forEach((row, idx) => {
-    const style = PLATFORMS[idx] || { bg: "#374151", color: "#ffffff" };
+    const style = state.platforms[idx] || { bg: "#374151", color: "#ffffff" };
     const margem = row.faturamento > 0 ? row.lucroLiq / row.faturamento : 0;
 
     totals.faturamento += row.faturamento;
@@ -474,13 +500,15 @@ function renderOrdersTable() {
 
 function populateMarketplaceFilter() {
   const select = document.getElementById("filter-marketplace");
+  const current = select.value;
   select.innerHTML = `<option value="">Todos os Marketplaces</option>`;
-  PLATFORMS.forEach(p => {
+  state.platforms.forEach(p => {
     const opt = document.createElement("option");
     opt.value = p.name;
     opt.textContent = p.name;
     select.appendChild(opt);
   });
+  select.value = current;
 }
 
 // =========================================================
@@ -533,11 +561,30 @@ document.getElementById("btn-export-orders").addEventListener("click", () => {
 function saveToLocalStorage() {
   try {
     localStorage.setItem("jbc_processed_orders", JSON.stringify(state.processedOrders));
+    localStorage.setItem("jbc_users", JSON.stringify(state.users));
+    localStorage.setItem("jbc_platforms", JSON.stringify(state.platforms));
+    localStorage.setItem("jbc_gas_url", state.gasUrl);
   } catch (_) {}
 }
 
 function loadFromLocalStorage() {
   try {
+    const savedUsers = localStorage.getItem("jbc_users");
+    if (savedUsers) {
+      const parsed = JSON.parse(savedUsers);
+      if (Array.isArray(parsed) && parsed.length > 0) state.users = parsed;
+    }
+    const savedPlatforms = localStorage.getItem("jbc_platforms");
+    if (savedPlatforms) {
+      const parsed = JSON.parse(savedPlatforms);
+      if (Array.isArray(parsed) && parsed.length > 0) state.platforms = parsed;
+    }
+    const savedUrl = localStorage.getItem("jbc_gas_url");
+    if (savedUrl) {
+      state.gasUrl = savedUrl;
+      const urlInput = document.getElementById("input-gas-url");
+      if (urlInput) urlInput.value = savedUrl;
+    }
     const saved = localStorage.getItem("jbc_processed_orders");
     if (saved) {
       const parsed = JSON.parse(saved);
@@ -555,13 +602,228 @@ function refreshUI() {
 
   if (state.usingDemo) {
     pill.innerHTML = `Exibindo <strong>dados de demonstração</strong> — importe suas planilhas na aba <strong>Importar Planilhas</strong>`;
-    renderMarketplacesTable(DEMO_SUMMARY);
+    renderMarketplacesTable(getDemoSummaryRows());
   } else {
     pill.innerHTML = `Exibindo <strong>${state.processedOrders.length} pedidos processados</strong> das suas planilhas`;
     renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
   }
+  populateMarketplaceFilter();
   renderOrdersTable();
+  renderConfigSection();
 }
+
+// =========================================================
+// ABA USUARIOS & PLATAFORMAS + GOOGLE APPS SCRIPT
+// =========================================================
+function renderConfigSection() {
+  const usersList = document.getElementById("users-list");
+  const newPlatformUserSelect = document.getElementById("select-new-platform-user");
+  const tbody = document.getElementById("platforms-config-tbody");
+  if (!usersList || !newPlatformUserSelect || !tbody) return;
+
+  // Chips de usuarios
+  usersList.innerHTML = state.users
+    .map(
+      (u, idx) => `
+      <span class="user-chip">
+        ${u}
+        <button type="button" title="Remover usuário" data-remove-user="${idx}">&times;</button>
+      </span>
+    `
+    )
+    .join("");
+
+  // Select de usuario ao criar plataforma
+  newPlatformUserSelect.innerHTML = state.users
+    .map(u => `<option value="${u}">${u}</option>`)
+    .join("");
+
+  // Tabela de plataformas
+  tbody.innerHTML = state.platforms
+    .map((p, idx) => {
+      const options = state.users
+        .map(u => `<option value="${u}" ${p.user === u ? "selected" : ""}>${u}</option>`)
+        .join("");
+      return `
+        <tr>
+          <td>
+            <span class="platform-badge" style="background:${p.bg};color:${p.color}">${p.name}</span>
+          </td>
+          <td>
+            <select class="input" data-platform-user="${idx}">
+              ${options}
+            </select>
+          </td>
+          <td>
+            <input type="color" value="${p.bg}" data-platform-bg="${idx}" title="Cor de fundo" />
+          </td>
+          <td>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-remove-platform="${idx}">Remover</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const syncStatus = document.getElementById("sync-status");
+  if (syncStatus && state.gasUrl) {
+    syncStatus.textContent = "URL configurada. Pronta para salvar ou carregar da planilha.";
+    syncStatus.classList.add("ok");
+  }
+}
+
+document.getElementById("form-add-user").addEventListener("submit", e => {
+  e.preventDefault();
+  const input = document.getElementById("input-new-user");
+  const name = input.value.trim();
+  if (!name) return;
+  if (!state.users.some(u => u.toLowerCase() === name.toLowerCase())) {
+    state.users.push(name);
+    saveToLocalStorage();
+    refreshUI();
+  }
+  input.value = "";
+});
+
+document.getElementById("users-list").addEventListener("click", e => {
+  const btn = e.target.closest("[data-remove-user]");
+  if (!btn) return;
+  const idx = Number(btn.dataset.removeUser);
+  if (state.users.length <= 1) return;
+  state.users.splice(idx, 1);
+  saveToLocalStorage();
+  refreshUI();
+});
+
+document.getElementById("form-add-platform").addEventListener("submit", e => {
+  e.preventDefault();
+  const nameInput = document.getElementById("input-new-platform");
+  const userSelect = document.getElementById("select-new-platform-user");
+  const bgInput = document.getElementById("input-new-platform-bg");
+  const colorInput = document.getElementById("input-new-platform-color");
+
+  const name = nameInput.value.trim();
+  if (!name) return;
+  if (state.platforms.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
+
+  state.platforms.push({
+    name,
+    user: userSelect.value || state.users[0] || "",
+    bg: bgInput.value || "#f44336",
+    color: colorInput.value || "#ffffff"
+  });
+  saveToLocalStorage();
+  refreshUI();
+  nameInput.value = "";
+});
+
+document.getElementById("platforms-config-tbody").addEventListener("change", e => {
+  const userSelect = e.target.closest("[data-platform-user]");
+  if (userSelect) {
+    const idx = Number(userSelect.dataset.platformUser);
+    state.platforms[idx].user = userSelect.value;
+    saveToLocalStorage();
+    return;
+  }
+  const bgInput = e.target.closest("[data-platform-bg]");
+  if (bgInput) {
+    const idx = Number(bgInput.dataset.platformBg);
+    state.platforms[idx].bg = bgInput.value;
+    saveToLocalStorage();
+    refreshUI();
+  }
+});
+
+document.getElementById("platforms-config-tbody").addEventListener("click", e => {
+  const btn = e.target.closest("[data-remove-platform]");
+  if (!btn) return;
+  const idx = Number(btn.dataset.removePlatform);
+  state.platforms.splice(idx, 1);
+  saveToLocalStorage();
+  refreshUI();
+});
+
+// Sincronizacao com Google Apps Script
+document.getElementById("btn-save-gas-url").addEventListener("click", () => {
+  const url = document.getElementById("input-gas-url").value.trim();
+  state.gasUrl = url;
+  saveToLocalStorage();
+  const statusEl = document.getElementById("sync-status");
+  statusEl.textContent = url ? "URL do Apps Script salva com sucesso!" : "URL removida.";
+  statusEl.classList.toggle("ok", !!url);
+});
+
+document.getElementById("btn-sync-push").addEventListener("click", async () => {
+  const statusEl = document.getElementById("sync-status");
+  if (!state.gasUrl) {
+    statusEl.textContent = "Informe e salve a URL do Apps Script primeiro.";
+    statusEl.classList.remove("ok");
+    return;
+  }
+  statusEl.textContent = "Enviando plataformas e usuários para a planilha...";
+  try {
+    const items = state.platforms.map(p => ({
+      plataforma: p.name,
+      usuario: p.user
+    }));
+    const res = await fetch(state.gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ items })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao salvar");
+    statusEl.textContent = `Salvo com sucesso na planilha (${data.saved} plataformas gravadas nas colunas A e B)!`;
+    statusEl.classList.add("ok");
+  } catch (err) {
+    statusEl.textContent = `Erro ao salvar na planilha: ${err.message}`;
+    statusEl.classList.remove("ok");
+  }
+});
+
+document.getElementById("btn-sync-pull").addEventListener("click", async () => {
+  const statusEl = document.getElementById("sync-status");
+  if (!state.gasUrl) {
+    statusEl.textContent = "Informe e salve a URL do Apps Script primeiro.";
+    statusEl.classList.remove("ok");
+    return;
+  }
+  statusEl.textContent = "Carregando plataformas e usuários da planilha...";
+  try {
+    const res = await fetch(state.gasUrl);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao carregar");
+
+    if (Array.isArray(data.items) && data.items.length > 0) {
+      const existingColors = {};
+      state.platforms.forEach(p => {
+        existingColors[p.name.toLowerCase()] = { bg: p.bg, color: p.color };
+      });
+
+      const userSet = new Set(state.users);
+      state.platforms = data.items.map(item => {
+        if (item.usuario) userSet.add(item.usuario);
+        const style = existingColors[item.plataforma.toLowerCase()] || { bg: "#5c1133", color: "#ffffff" };
+        return {
+          name: item.plataforma,
+          user: item.usuario,
+          bg: style.bg,
+          color: style.color
+        };
+      });
+      state.users = Array.from(userSet);
+      saveToLocalStorage();
+      refreshUI();
+      statusEl.textContent = `Carregado da planilha (${state.platforms.length} plataformas)!`;
+      statusEl.classList.add("ok");
+    } else {
+      statusEl.textContent = "A aba Plataformas_Usuarios na planilha está vazia.";
+    }
+  } catch (err) {
+    statusEl.textContent = `Erro ao carregar da planilha: ${err.message}`;
+    statusEl.classList.remove("ok");
+  }
+});
 
 function appendLog(msg) {
   const box = document.getElementById("process-log");

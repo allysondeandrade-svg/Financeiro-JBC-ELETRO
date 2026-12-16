@@ -22,6 +22,7 @@
       <button class="tab-btn active" data-tab="dashboard">Marketplaces</button>
       <button class="tab-btn" data-tab="import">Importar Planilhas</button>
       <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
+      <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
     </nav>
   </header>
 
@@ -160,6 +161,69 @@
                 <td colspan="13" class="empty-cell">Nenhum pedido processado ainda. Importe suas planilhas na aba "Importar Planilhas".</td>
               </tr>
             </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: USUARIOS E PLATAFORMAS -->
+    <section id="tab-config" class="tab-panel">
+      <div class="config-grid">
+        <!-- Card 1: Usuarios -->
+        <div class="config-card">
+          <h2>Usuários</h2>
+          <p class="muted">Gerencie os responsáveis pelas plataformas.</p>
+          <form id="form-add-user" class="inline-form">
+            <input type="text" id="input-new-user" class="input" placeholder="Nome do novo usuário..." required />
+            <button type="submit" class="btn btn-primary">Adicionar</button>
+          </form>
+          <div id="users-list" class="chips-list"></div>
+        </div>
+
+        <!-- Card 2: Sincronizacao Google Sheets (Apps Script) -->
+        <div class="config-card">
+          <h2>Sincronizar com Google Sheets</h2>
+          <p class="muted">Cole a URL do Web App do Apps Script (<code>apps-script/Code.gs</code>) da planilha <strong>JBC_ELETRO_2027</strong>. Grava Plataforma na <strong>Coluna A</strong> e Usuário na <strong>Coluna B</strong>.</p>
+          <div class="inline-form">
+            <input type="url" id="input-gas-url" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
+            <button id="btn-save-gas-url" class="btn btn-secondary" type="button">Salvar URL</button>
+          </div>
+          <div class="sync-actions">
+            <button id="btn-sync-push" class="btn btn-primary" type="button">Salvar na Planilha Google</button>
+            <button id="btn-sync-pull" class="btn btn-secondary" type="button">Carregar da Planilha Google</button>
+          </div>
+          <div id="sync-status" class="upload-status">URL do Apps Script não configurada.</div>
+        </div>
+      </div>
+
+      <!-- Card 3: Plataformas e Vinculo com Usuarios -->
+      <div class="config-card" style="margin-top:16px">
+        <h2>Plataformas e Usuário Responsável</h2>
+        <p class="muted">Crie novas plataformas ou altere o usuário responsável e a cor de cada uma. As alterações refletem na tela <strong>Marketplaces</strong>.</p>
+
+        <form id="form-add-platform" class="platform-form">
+          <input type="text" id="input-new-platform" class="input" placeholder="Nome da plataforma (ex: Shopee Loja 2)" required />
+          <select id="select-new-platform-user" class="input" required></select>
+          <label class="color-picker-label" title="Cor de fundo">
+            Fundo <input type="color" id="input-new-platform-bg" value="#f44336" />
+          </label>
+          <label class="color-picker-label" title="Cor do texto">
+            Texto <input type="color" id="input-new-platform-color" value="#ffffff" />
+          </label>
+          <button type="submit" class="btn btn-primary">Criar Plataforma</button>
+        </form>
+
+        <div class="table-scroll" style="margin-top:12px">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Plataforma (Coluna A)</th>
+                <th>Usuário Responsável (Coluna B)</th>
+                <th>Cor</th>
+                <th style="width:90px">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="platforms-config-tbody"></tbody>
           </table>
         </div>
       </div>
