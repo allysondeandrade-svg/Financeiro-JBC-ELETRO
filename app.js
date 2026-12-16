@@ -505,9 +505,10 @@ document.getElementById("file-sales").addEventListener("change", async e => {
       count++;
     }
 
-    statusEl.textContent = `Oquesobra carregado: ${count} pedidos indexados para PROCV.`;
+    statusEl.textContent = `Oquesobra carregado e salvo: ${count} pedidos indexados para PROCV.`;
     statusEl.classList.add("ok");
-    appendLog(`[Oquesobra] ${file.name} carregada (${count} pedidos para PROCV).`);
+    saveToLocalStorage();
+    appendLog(`[Oquesobra] ${file.name} carregada e salva (${count} pedidos para PROCV).`);
   } catch (err) {
     statusEl.textContent = `Erro ao ler Oquesobra: ${err.message}`;
   }
@@ -589,24 +590,67 @@ async function handleBulkFiles(fileList) {
         continue;
       }
 
+      // 1.5) Verifica se e Planilha Amazon (Status da transacao + Custo total do produto + ID do pedido)
+      const firstSheetRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetNames[0]], { header: 1, defval: "" });
+      const amazonHeader = findHeaderRow(firstSheetRows, ["statusdatransacao", "custototaldoproduto", "iddopedido"]);
+      if (amazonHeader) {
+        const h = amazonHeader.headers;
+        const idxPedido = colIndexByHeader(h, ["iddopedido"]);
+        const idxPreco = colIndexByHeader(h, ["custototaldoproduto"]);
+        const idxStatus = colIndexByHeader(h, ["statusdatransacao"]);
+        const idxTotalBrl = colIndexByHeader(h, ["totalbrl", "total"]);
+
+        const parsed = [];
+        for (let r = amazonHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
+          const row = firstSheetRows[r];
+          const pedido = cleanOrderId(row[idxPedido]);
+          if (!pedido) continue;
+          parsed.push({
+            pedido,
+            preco: parseNumber(row[idxPreco]),
+            recebido: idxTotalBrl !== -1 ? parseNumber(row[idxTotalBrl]) : 0,
+            useOquesobraLiq: true,
+            situacao: idxStatus !== -1 ? String(row[idxStatus] || "").trim() : "",
+            entrega: "Amazon",
+            unid: 1,
+            sourcePlatform: detectedPlatform || "Amazon JBC"
+          });
+        }
+
+        state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "income",
+          platform: detectedPlatform || "Amazon JBC",
+          rows: parsed,
+          count: parsed.length
+        });
+        appendLog(`[Massa] ${file.name} -> Amazon (${detectedPlatform || "Amazon JBC"}) com ${parsed.length} pedidos.`);
+        continue;
+      }
+
       // 2) Verifica se e Planilha de Vendas CSV/XLSX (PROCV SKU PRODUTO)
-      const firstRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetNames[0]], { header: 1, defval: "" });
+      const firstRows = firstSheetRows;
       const salesHeader = findHeaderRow(firstRows, ["coddopedido", "skuproduto"]);
       if (salesHeader) {
         const h = salesHeader.headers;
         const idxCod = colIndexByHeader(h, ["coddopedido"]);
         const idxSku = colIndexByHeader(h, ["skuproduto"]);
         const idxLoja = colIndexByHeader(h, ["loja"]);
+        const idxLiq = colIndexByHeader(h, ["liqmktp"]);
         let count = 0;
         for (let r = salesHeader.rowIndex + 1; r < firstRows.length; r++) {
           const cod = cleanOrderId(firstRows[r][idxCod]);
           if (!cod) continue;
           state.salesMap[cod] = {
             sku: String(firstRows[r][idxSku] || "").trim(),
-            loja: idxLoja !== -1 ? String(firstRows[r][idxLoja] || "").trim() : detectedPlatform
+            loja: idxLoja !== -1 ? String(firstRows[r][idxLoja] || "").trim() : detectedPlatform,
+            liqMkt: idxLiq !== -1 ? parseNumber(firstRows[r][idxLiq]) : 0
           };
           count++;
         }
+        saveToLocalStorage();
         state.bulkQueue.push({
           id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           fileName: file.name,
@@ -615,7 +659,7 @@ async function handleBulkFiles(fileList) {
           rows: [],
           count
         });
-        appendLog(`[Massa] ${file.name} -> Relatório de Vendas (PROCV) com ${count} pedidos.`);
+        appendLog(`[Massa] ${file.name} -> Oquesobra salvo em memória (${count} pedidos para PROCV).`);
         continue;
       }
 
@@ -770,6 +814,11 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     const marketplace = (sale && sale.loja) ? sale.loja : (r.sourcePlatform || "Shopee JBC");
     if (sku) skuMatched++;
 
+    // Para Amazon (e plataformas que usam LIQ MKT P. do Oquesobra), puxa recebido do Oquesobra
+    const recebido = (r.useOquesobraLiq && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0)
+      ? sale.liqMkt
+      : r.recebido;
+
     const isDup = counts[r.pedido] >= 2 || state.existingOrders.has(r.pedido);
     if (isDup) dupCount++;
 
@@ -777,7 +826,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     const custoUnit = sku ? (state.costMap[sku.toLowerCase()] || 0) : 0;
 
     // Lucro Bruto (G) = Recebido (F) - (Unid (C) * Custo)
-    const lucroBruto = r.recebido - (r.unid * custoUnit);
+    const lucroBruto = recebido - (r.unid * custoUnit);
 
     // Comissao (H) = 25% de G; se G < 0, H = G
     const comissao = lucroBruto < 0 ? lucroBruto : lucroBruto * 0.25;
@@ -794,14 +843,14 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       unid: r.unid,
       produto: sku || "(SKU não encontrado)",
       preco: r.preco,
-      recebido: r.recebido,
+      recebido,
       custoUnit,
       lucroBruto,
       comissao,
       lucroLiq,
       p: "NÃO PAGO",
       pedido: r.pedido,
-      situacao: "",
+      situacao: r.situacao || "",
       entrega: r.entrega,
       margem
     };
@@ -1058,6 +1107,7 @@ function saveToLocalStorage() {
     localStorage.setItem("jbc_detail_hidden_cols", JSON.stringify(state.detailHiddenCols));
     localStorage.setItem("jbc_sku_list", JSON.stringify(state.skuList));
     localStorage.setItem("jbc_cost_map", JSON.stringify(state.costMap));
+    localStorage.setItem("jbc_sales_map", JSON.stringify(state.salesMap));
     localStorage.setItem("jbc_gas_url", state.gasUrl);
   } catch (_) {}
 }
@@ -1094,6 +1144,19 @@ function loadFromLocalStorage() {
     if (savedCostMap) {
       const parsed = JSON.parse(savedCostMap);
       if (parsed && typeof parsed === "object") state.costMap = parsed;
+    }
+    const savedSalesMap = localStorage.getItem("jbc_sales_map");
+    if (savedSalesMap) {
+      const parsed = JSON.parse(savedSalesMap);
+      if (parsed && typeof parsed === "object") {
+        state.salesMap = parsed;
+        const count = Object.keys(state.salesMap).length;
+        const statusSales = document.getElementById("status-sales");
+        if (statusSales && count > 0) {
+          statusSales.textContent = `Oquesobra em memória: ${count} pedidos salvos para PROCV (não precisa subir de novo).`;
+          statusSales.classList.add("ok");
+        }
+      }
     }
     const savedUsers = localStorage.getItem("jbc_users");
     if (savedUsers) {
