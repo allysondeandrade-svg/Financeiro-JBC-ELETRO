@@ -1733,6 +1733,39 @@ async function loadOrdersFromGoogleSheet(silent = false) {
 
 document.getElementById("btn-sync-orders-sheet").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
 document.getElementById("btn-detail-sync").addEventListener("click", () => loadOrdersFromGoogleSheet(false));
+document.getElementById("btn-detail-clear-platform").addEventListener("click", async () => {
+  const plat = state.selectedPlatform;
+  if (!plat) return;
+  if (!state.gasUrl) {
+    showPopup("Aviso", "URL do Apps Script não configurada.", true);
+    return;
+  }
+  const ok = confirm(`Deseja zerar todos os pedidos de "${plat}" na aba "${state.activeMonth}" da planilha Google?\n\nAs outras plataformas e fórmulas da planilha serão preservadas.`);
+  if (!ok) return;
+
+  setSaveToast("saving", `Zerando pedidos de ${plat} na aba ${state.activeMonth}...`, 40);
+  try {
+    const res = await fetch(state.gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "clearOrders",
+        sheet: state.activeMonth || "Dez26",
+        platform: plat
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Falha ao zerar plataforma na planilha");
+
+    state.processedOrders = state.processedOrders.filter(o => (o.marketplace || "").toLowerCase() !== plat.toLowerCase());
+    saveToLocalStorage();
+    setSaveToast("saved", `${data.clearedRows || 0} pedido(s) de ${plat} zerados na aba ${state.activeMonth}!`, 100);
+    await loadOrdersFromGoogleSheet(true);
+    renderPlatformDetail();
+  } catch (err) {
+    setSaveToast("error", `Erro ao zerar ${plat}: ${err.message}`, 100);
+  }
+});
 
 // =========================================================
 // PAGINA DE DETALHES DA PLATAFORMA + EDICAO INLINE

@@ -391,19 +391,51 @@ function clearOrdersInSheet_(payload) {
     const col = function (name) { return h.indexOf(name); };
     const startRow = headerInfo.rowIndex + 2; // 1-based primeira linha de dados
     const numRows = sheet.getLastRow() - startRow + 1;
+    const targetPlatform = payload.platform ? String(payload.platform).trim().toLowerCase() : "";
+    let clearedCount = 0;
 
     if (numRows > 0) {
-      // Limpa apenas colunas de entrada, preservando formulas (A, G, H, I, N), checkboxes (J) e custos (S:T)
-      ["marketplace", "produto", "preco", "recebido", "pedido", "situacao", "entrega"].forEach(function (key) {
-        var cIdx = col(key);
-        if (cIdx !== -1) {
-          sheet.getRange(startRow, cIdx + 1, numRows, 1).clearContent();
+      const inputCols = ["marketplace", "produto", "preco", "recebido", "pedido", "situacao", "entrega"];
+      if (!targetPlatform) {
+        // Limpa todas as linhas (apenas colunas de entrada)
+        inputCols.forEach(function (key) {
+          var cIdx = col(key);
+          if (cIdx !== -1) {
+            sheet.getRange(startRow, cIdx + 1, numRows, 1).clearContent();
+          }
+        });
+        clearedCount = numRows;
+      } else {
+        // Limpa apenas as linhas da plataforma especifica
+        const mktColIdx = col("marketplace");
+        if (mktColIdx === -1) {
+          return { ok: false, error: "Coluna 'Marketplace' não encontrada na aba " + sheetName };
         }
-      });
+        const mktValues = sheet.getRange(startRow, mktColIdx + 1, numRows, 1).getValues();
+        const matchIndices = [];
+        for (var i = 0; i < mktValues.length; i++) {
+          if (String(mktValues[i][0] || "").trim().toLowerCase() === targetPlatform) {
+            matchIndices.push(i);
+          }
+        }
+        clearedCount = matchIndices.length;
+        if (matchIndices.length > 0) {
+          inputCols.forEach(function (key) {
+            var cIdx = col(key);
+            if (cIdx === -1) return;
+            var range = sheet.getRange(startRow, cIdx + 1, numRows, 1);
+            var colVals = range.getValues();
+            for (var m = 0; m < matchIndices.length; m++) {
+              colVals[matchIndices[m]][0] = "";
+            }
+            range.setValues(colVals);
+          });
+        }
+      }
     }
 
     SpreadsheetApp.flush();
-    return { ok: true, sheet: sheetName, clearedRows: Math.max(0, numRows) };
+    return { ok: true, sheet: sheetName, platform: payload.platform || "TODAS", clearedRows: clearedCount };
   } finally {
     lock.releaseLock();
   }
