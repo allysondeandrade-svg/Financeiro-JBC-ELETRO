@@ -2411,6 +2411,22 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   `;
 }
 
+// Limpa automaticamente o campo de SKU ao clicar/focar para facilitar a selecao na lista
+document.addEventListener("focusin", e => {
+  const input = e.target.closest('input.inline-edit[list="sku-datalist"]');
+  if (!input) return;
+  input.dataset.prevVal = input.value;
+  input.value = "";
+});
+
+document.addEventListener("focusout", e => {
+  const input = e.target.closest('input.inline-edit[list="sku-datalist"]');
+  if (!input) return;
+  if (!input.value.trim() && input.dataset.prevVal !== undefined) {
+    input.value = input.dataset.prevVal;
+  }
+});
+
 // Copiar codigo do pedido (funciona na aba Pedidos e nos Detalhes da Plataforma)
 document.addEventListener("click", async e => {
   const btn = e.target.closest("[data-copy-pedido]");
