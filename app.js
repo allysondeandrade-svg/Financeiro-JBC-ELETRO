@@ -97,6 +97,7 @@ const state = {
   bulkQueue: [],      // [{ id, fileName, type, platform, rows, count }]
   salesMap: {},       // { cod_pedido: { sku, loja, liqMkt } }
   upsellerMap: {},    // { cod_pedido: metodo_envio }
+  platformSkuOrders: new Set(), // pedidos cujo SKU veio da propria plataforma (ex: PRODUCT_SKU do ML)
   processedOrders: [],
   usingDemo: true
 };
@@ -693,6 +694,7 @@ async function handleBulkFiles(fileList) {
         const idxItem = colIndexByHeader(h, ["itemid"]);
         const idxGross = colIndexByHeader(h, ["grossamount"]);
         const idxNet = colIndexByHeader(h, ["netcreditamount", "netamount"]);
+        const idxProdSku = colIndexByHeader(h, ["productsku"]);
         const idxOrder = colIndexByHeader(h, ["orderid"]);
         const idxPack = colIndexByHeader(h, ["packid"]);
         const idxExtRef = colIndexByHeader(h, ["externalreference"]);
@@ -717,6 +719,7 @@ async function handleBulkFiles(fileList) {
             preco: parseNumber(row[idxGross]),
             recebido: idxNet !== -1 ? parseNumber(row[idxNet]) : 0,
             useOquesobraLiq: true,
+            fallbackSku: idxProdSku !== -1 ? String(row[idxProdSku] || "").trim() : "",
             situacao: "",
             entrega: "",
             unid: 1,
@@ -959,7 +962,13 @@ document.getElementById("btn-process").addEventListener("click", async () => {
 
   const processed = state.incomeRows.map(r => {
     const sale = state.salesMap[r.pedido];
-    const sku = sale ? sale.sku : "";
+    let sku = sale ? sale.sku : "";
+    let skuFromPlatform = false;
+    if (!sku && r.fallbackSku) {
+      sku = r.fallbackSku;
+      skuFromPlatform = true;
+      state.platformSkuOrders.add(r.pedido);
+    }
     const marketplace = (sale && sale.loja) ? sale.loja : (r.sourcePlatform || "Shopee JBC");
     if (sku) skuMatched++;
 
@@ -995,6 +1004,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       marketplace,
       unid: r.unid,
       produto: sku || "(SKU não encontrado)",
+      skuFromPlatform,
       preco: r.preco,
       recebido,
       custoUnit,
@@ -1263,6 +1273,7 @@ function saveToLocalStorage() {
   safeSet("jbc_cost_map", JSON.stringify(state.costMap));
   safeSet("jbc_sales_map", JSON.stringify(state.salesMap));
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
+  safeSet("jbc_platform_sku_orders", JSON.stringify([...state.platformSkuOrders]));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
 }
@@ -1325,6 +1336,11 @@ function loadFromLocalStorage() {
           statusUp.classList.add("ok");
         }
       }
+    }
+    const savedPlatSkus = localStorage.getItem("jbc_platform_sku_orders");
+    if (savedPlatSkus) {
+      const parsed = JSON.parse(savedPlatSkus);
+      if (Array.isArray(parsed)) state.platformSkuOrders = new Set(parsed);
     }
     const savedUsers = localStorage.getItem("jbc_users");
     if (savedUsers) {
@@ -2033,8 +2049,13 @@ function renderDetailOrdersTable(allOrders) {
           return `<td style="text-align:center"><span class="dup-x">${o.duplicado || ""}</span></td>`;
         case "unid":
           return `<td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>`;
-        case "produto":
-          return `<td><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${o.produto || ""}" placeholder="Digite um SKU..." /></td>`;
+        case "produto": {
+          const fromPlat = o.skuFromPlatform || state.platformSkuOrders.has(o.pedido);
+          const badge = fromPlat
+            ? `<span class="sku-platform-badge" title="SKU Importado da plataforma">!</span>`
+            : "";
+          return `<td><div class="sku-cell-wrap"><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${o.produto || ""}" placeholder="Digite um SKU..." />${badge}</div></td>`;
+        }
         case "preco":
           return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
         case "recebido":
