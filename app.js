@@ -745,6 +745,10 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       const data = await res.json();
       if (data.ok) {
         if (data.costMap) state.costMap = data.costMap;
+        if (Array.isArray(data.skuList) && data.skuList.length > 0) {
+          state.skuList = data.skuList;
+          renderSkuDatalist();
+        }
         (data.orders || []).forEach(o => { if (o.pedido) state.existingOrders.add(o.pedido); });
         appendLog(`[Base] Custos carregados automaticamente da planilha Google (${Object.keys(state.costMap).length} SKUs).`);
       }
@@ -2568,6 +2572,20 @@ function renderSkuDatalist() {
   dl.innerHTML = state.skuList.map(s => `<option value="${s}"></option>`).join("");
 }
 
+async function ensureSkuListLoaded() {
+  if (state.skuList.length > 0 || !state.gasUrl) return;
+  try {
+    const res = await fetch(`${state.gasUrl}?action=getOrders&sheet=Jan&pdvMonth=12`);
+    const data = await res.json();
+    if (data.ok && Array.isArray(data.skuList) && data.skuList.length > 0) {
+      state.skuList = data.skuList;
+      if (data.costMap) state.costMap = { ...data.costMap, ...state.costMap };
+      saveToLocalStorage();
+      renderSkuDatalist();
+    }
+  } catch (_) {}
+}
+
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
@@ -2583,3 +2601,4 @@ populateMarketplaceFilter();
 loadFromLocalStorage();
 renderSkuDatalist();
 refreshUI();
+ensureSkuListLoaded();
