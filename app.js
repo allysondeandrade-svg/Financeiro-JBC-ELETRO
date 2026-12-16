@@ -1413,17 +1413,21 @@ function renderDetailOrdersTable(allOrders) {
         case "produto":
           return `<td><input class="inline-edit" type="text" data-field="produto" value="${o.produto || ""}" /></td>`;
         case "preco":
-          return `<td><input class="inline-edit num-input" type="number" step="0.01" data-field="preco" value="${Number(o.preco).toFixed(2)}" /></td>`;
+          return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
         case "recebido":
-          return `<td><input class="inline-edit num-input" type="number" step="0.01" data-field="recebido" value="${Number(o.recebido).toFixed(2)}" /></td>`;
+          return `<td><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" /></td>`;
         case "lucroBruto":
           return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>`;
         case "comissao":
           return `<td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>`;
         case "lucroLiq":
           return `<td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>`;
-        case "p":
-          return `<td><input class="inline-edit" type="text" data-field="p" value="${o.p || ""}" style="width:90px" /></td>`;
+        case "p": {
+          const curP = String(o.p || "NÃO PAGO").trim().toUpperCase();
+          const pOpts = ["NÃO PAGO", "PAGO"];
+          if (curP && !pOpts.includes(curP)) pOpts.push(curP);
+          return `<td><select class="inline-edit" data-field="p" style="width:108px">${pOpts.map(opt => `<option value="${opt}" ${curP === opt ? "selected" : ""}>${opt}</option>`).join("")}</select></td>`;
+        }
         case "pedido":
           return `<td><code>${o.pedido || ""}</code></td>`;
         case "situacao":

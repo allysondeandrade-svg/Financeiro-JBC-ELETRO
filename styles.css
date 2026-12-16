@@ -287,10 +287,10 @@ body {
 
 .margin-badge {
   display: inline-block;
-  padding: 2px 8px;
-  border-radius: 5px;
+  padding: 0;
+  border: none !important;
+  background: transparent !important;
   font-weight: 700;
-  border: 1px solid transparent;
 }
 
 .marketplaces-table tbody td {
@@ -317,9 +317,12 @@ body {
   min-width: 82px;
 }
 
-.marketplaces-table tbody td.num-neg {
-  color: #b91c1c;
-  font-weight: 600;
+.num-neg,
+.marketplaces-table tbody td.num-neg,
+.orders-table td.num-neg,
+.inline-edit.num-neg {
+  color: #dc2626 !important;
+  font-weight: 700;
 }
 
 .marketplaces-table tfoot .total-row td {
