@@ -217,6 +217,7 @@ function getOrdersData_(sheetName, pdvMonth) {
   const pdvOrders = getPdvOrdersForFacebook_(ss, pdvMonth || 12);
   const allOrders = pdvOrders.concat(orders);
   const noteData = getNoteData_(ss, Number(pdvMonth) || 12);
+  const returnsList = getReturnsList_(ss);
 
   return {
     ok: true,
@@ -226,7 +227,8 @@ function getOrdersData_(sheetName, pdvMonth) {
     orders: allOrders,
     costMap: costMap,
     skuList: skuList,
-    noteData: noteData
+    noteData: noteData,
+    returnsList: returnsList
   };
 }
 
@@ -242,6 +244,73 @@ function parseNum_(val) {
   }
   var n = parseFloat(s);
   return isNaN(n) ? 0 : n;
+}
+
+function getNoteData_(ss, targetMonth) {
+  const sheet = ss.getSheetByName("Note");
+  if (!sheet) return { notes: [], envioProprioMap: {} };
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { notes: [], envioProprioMap: {} };
+
+  const rawValues = sheet.getRange(1, 1, lastRow, Math.min(sheet.getLastColumn(), 12)).getValues();
+  const dispValues = sheet.getRange(1, 1, lastRow, Math.min(sheet.getLastColumn(), 12)).getDisplayValues();
+  const h = rawValues[0].map(normalizeHeader_);
+  const idxData = h.indexOf("data");
+  const idxMarc = h.indexOf("marcador");
+  const idxPlat = h.indexOf("plataforma");
+  const idxSku = h.indexOf("sku");
+  const idxPed = h.indexOf("pedido");
+  const idxDesc = h.indexOf("descricao");
+  const idxVal = h.indexOf("valor");
+
+  const notes = [];
+  const envioProprioMap = {};
+
+  for (var r = 1; r < rawValues.length; r++) {
+    var marcador = idxMarc !== -1 ? String(dispValues[r][idxMarc] || "").trim() : "";
+    if (!marcador) continue;
+    var valRaw = idxVal !== -1 ? rawValues[r][idxVal] : 0;
+    var val = parseNum_(valRaw);
+    var ped = idxPed !== -1 ? String(dispValues[r][idxPed] || "").trim() : "";
+    var plat = idxPlat !== -1 ? String(dispValues[r][idxPlat] || "").trim() : "";
+    var sku = idxSku !== -1 ? String(dispValues[r][idxSku] || "").trim() : "";
+    var desc = idxDesc !== -1 ? String(dispValues[r][idxDesc] || "").trim() : "";
+    var dataDisp = idxData !== -1 ? String(dispValues[r][idxData] || "").trim() : "";
+    var dataRaw = idxData !== -1 ? rawValues[r][idxData] : "";
+
+    // Extrai mes (suporta Date, dd/mm e dd/mm/aaaa)
+    var rowMonth = 0;
+    if (dataRaw instanceof Date && !isNaN(dataRaw)) {
+      rowMonth = dataRaw.getMonth() + 1;
+    } else if (dataDisp) {
+      var mMatch = dataDisp.match(/^\d{1,2}[\/\-](\d{1,2})(?:[\/\-]\d{2,4})?/);
+      if (mMatch) rowMonth = Number(mMatch[1]);
+    }
+
+    var normMarc = normalizeHeader_(marcador);
+    // Indexa Envio Proprio por Pedido (mesmo que de mes anterior, para casar com pedidos liberados no mes)
+    if (normMarc.indexOf("envioproprio") !== -1 && ped && val > 0) {
+      envioProprioMap[ped] = {
+        valor: (envioProprioMap[ped] ? envioProprioMap[ped].valor : 0) + val,
+        data: dataDisp,
+        plataforma: plat
+      };
+    }
+
+    if (rowMonth === targetMonth) {
+      notes.push({
+        data: dataDisp,
+        marcador: marcador,
+        plataforma: plat,
+        sku: sku,
+        pedido: ped,
+        descricao: desc,
+        valor: val
+      });
+    }
+  }
+
+  return { notes: notes, envioProprioMap: envioProprioMap };
 }
 
 function getNoteData_(ss, targetMonth) {
@@ -724,6 +793,13 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    if (payload.action === "saveReturns") {
+      const result = saveReturnsToSheet_(payload);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     const items = Array.isArray(payload.items) ? payload.items : [];
     const sheet = getOrCreatePlatformsSheet_();
     const lastRow = sheet.getLastRow();
@@ -930,6 +1006,81 @@ function replayLogsToSheet_(payload) {
 
     SpreadsheetApp.flush();
     return { ok: true, sheet: sheetName, applied: applied };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// =========================================================
+// DEVOLUCOES (ABA "D")
+// =========================================================
+const RETURNS_SHEET_NAME = "D";
+
+function getOrCreateReturnsSheet_(ss) {
+  var sheet = ss.getSheetByName(RETURNS_SHEET_NAME);
+  var headers = ["Mês", "Pedido", "Plataforma", "SKU", "Status", "Solução", "Motivo", "Valor Planilha"];
+  if (!sheet) {
+    sheet = ss.insertSheet(RETURNS_SHEET_NAME);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getReturnsList_(ss) {
+  var sheet = ss.getSheetByName(RETURNS_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues();
+  var list = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = vals[i];
+    var ped = String(r[1] || "").trim();
+    if (!ped) continue;
+    list.push({
+      mes: String(r[0] || "").trim(),
+      pedido: ped,
+      plataforma: String(r[2] || "").trim(),
+      sku: String(r[3] || "").trim(),
+      status: String(r[4] || "").trim(),
+      solucao: String(r[5] || "").trim(),
+      motivo: String(r[6] || "").trim(),
+      valorPlanilha: parseNum_(r[7])
+    });
+  }
+  return list;
+}
+
+function saveReturnsToSheet_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = getOrCreateReturnsSheet_(ss);
+    const items = Array.isArray(payload.returns) ? payload.returns : [];
+    const lastRow = sheet.getLastRow();
+    if (lastRow >= 2) {
+      sheet.getRange(2, 1, lastRow - 1, 8).clearContent();
+    }
+    if (items.length > 0) {
+      const rows = items.map(function (it) {
+        return [
+          String(it.mes || payload.sheet || ""),
+          String(it.pedido || ""),
+          String(it.plataforma || ""),
+          String(it.sku || ""),
+          String(it.status || ""),
+          String(it.solucao || ""),
+          String(it.motivo || ""),
+          Number(it.valorPlanilha) || 0
+        ];
+      });
+      sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, saved: items.length };
   } finally {
     lock.releaseLock();
   }

@@ -2133,6 +2133,18 @@ async function loadOrdersFromGoogleSheet(silent = false) {
     if (data.noteData) {
       state.noteData = data.noteData;
     }
+    if (Array.isArray(data.returnsList) && data.returnsList.length > 0) {
+      data.returnsList.forEach(r => {
+        if (r.pedido) state.returnsMap[r.pedido] = r;
+      });
+      const rCount = Object.keys(state.returnsMap).length;
+      const statusRet = document.getElementById("status-returns");
+      if (statusRet && rCount > 0) {
+        statusRet.textContent = `Devoluções sincronizadas (aba D): ${rCount} pedido(s).`;
+        statusRet.classList.add("ok");
+      }
+      renderReturnsPage();
+    }
     state.usingDemo = false;
     saveToLocalStorage();
     refreshUI();
@@ -3670,6 +3682,7 @@ function parseMlReturnsFromRows(rows, headerInfo, fileName) {
   });
 
   saveToLocalStorage();
+  syncReturnsToGoogleSheet();
   const idxMlRetDate = colIndexByHeader(h, ["datadecriacao", "datecreated", "data"]);
   const mlRetDates = idxMlRetDate !== -1 ? rows.slice(headerInfo.rowIndex + 1).map(r => r[idxMlRetDate]) : [];
   recordChecklistEntry(plat, "returns", extractDateRange(mlRetDates, fileName), fileName, count);
@@ -3717,6 +3730,7 @@ function parseReturnsFromRows(rows, headerInfo, fileName) {
   }
 
   saveToLocalStorage();
+  syncReturnsToGoogleSheet();
   const idxRetDate = colIndexByHeader(h, ["datadecriacao", "data"]);
   const retDates = idxRetDate !== -1 ? rows.slice(headerInfo.rowIndex + 1).map(r => r[idxRetDate]) : [];
   recordChecklistEntry(detectedPlat, "returns", extractDateRange(retDates, fileName), fileName, count);
@@ -3786,6 +3800,7 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
           }
         }
         saveToLocalStorage();
+        syncReturnsToGoogleSheet();
         renderReturnsPage();
         if (state.activePlatform) renderPlatformDetail();
         if (statusEl) {
@@ -3965,6 +3980,7 @@ document.getElementById("btn-clear-returns")?.addEventListener("click", async ()
   if (!(await showConfirmPopup("Limpar devoluções?", "Deseja limpar todas as devoluções carregadas da memória?", "Sim, limpar"))) return;
   state.returnsMap = {};
   saveToLocalStorage();
+  syncReturnsToGoogleSheet();
   const statusEl = document.getElementById("status-returns");
   if (statusEl) {
     statusEl.textContent = "Nenhum arquivo carregado";
@@ -4271,6 +4287,25 @@ document.getElementById("detail-orders-tbody")?.addEventListener("click", e => {
   renderPlatformDetail();
   setSaveToast("saved", `SKU do pedido ${ped} confirmado!`);
 });
+
+async function syncReturnsToGoogleSheet() {
+  if (!state.gasUrl) return;
+  try {
+    const items = Object.values(state.returnsMap || {}).map(r => ({
+      ...r,
+      mes: r.mes || state.activeMonth || "Dez26"
+    }));
+    await fetch(state.gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "saveReturns",
+        sheet: state.activeMonth || "Dez26",
+        returns: items
+      })
+    });
+  } catch (_) {}
+}
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
