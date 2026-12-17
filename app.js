@@ -98,6 +98,7 @@ const state = {
   salesMap: {},       // { cod_pedido: { sku, loja, liqMkt } }
   upsellerMap: {},    // { cod_pedido: metodo_envio }
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
+  upsellerQtyMap: {}, // { cod_pedido: quantidade }
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
   importChecklist: {}, // { [month]: { _oquesobra, _upseller, [platform]: { sales, returns } } }
@@ -589,8 +590,10 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
     const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
     const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
+    const idxQtyUp = colIndexByHeader(h, ["qtd", "quantidade", "quantidadedoproduto"]);
     state.upsellerMap = {};
     state.upsellerSkuMap = {};
+    state.upsellerQtyMap = {};
     let count = 0;
     let skuCount = 0;
     for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
@@ -598,6 +601,7 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
       if (!ped) continue;
       const env = String(rows[r][idxEnv] || "").trim();
       const skuArm = String(rows[r][idxSkuArm !== -1 ? idxSkuArm : 3] || "").trim();
+      const qtyUp = idxQtyUp !== -1 ? parseNumber(rows[r][idxQtyUp]) : 0;
       if (env) {
         state.upsellerMap[ped] = env;
         count++;
@@ -605,6 +609,9 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
       if (skuArm) {
         state.upsellerSkuMap[ped] = skuArm;
         skuCount++;
+      }
+      if (qtyUp > 0) {
+        state.upsellerQtyMap[ped] = Math.round(qtyUp);
       }
     }
     saveToLocalStorage();
@@ -653,6 +660,7 @@ document.getElementById("file-sales").addEventListener("change", async e => {
     const idxSku = colIndexByHeader(h, ["skuproduto"]);
     const idxLoja = colIndexByHeader(h, ["loja"]);
     const idxLiq = colIndexByHeader(h, ["liqmktp"]);
+    const idxCustoP = colIndexByHeader(h, ["custop"]);
 
     state.salesMap = {};
     let count = 0;
@@ -662,7 +670,8 @@ document.getElementById("file-sales").addEventListener("change", async e => {
       state.salesMap[cod] = {
         sku: String(rows[r][idxSku] || "").trim(),
         loja: idxLoja !== -1 ? String(rows[r][idxLoja] || "").trim() : "Shopee JBC",
-        liqMkt: idxLiq !== -1 ? parseNumber(rows[r][idxLiq]) : 0
+        liqMkt: idxLiq !== -1 ? parseNumber(rows[r][idxLiq]) : 0,
+        custoP: idxCustoP !== -1 ? parseNumber(rows[r][idxCustoP]) : 0
       };
       count++;
     }
@@ -1221,8 +1230,19 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // PROCV custo (D; S:T; 2; 0)
     const custoUnit = sku ? (state.costMap[sku.toLowerCase()] || 0) : 0;
 
+    // Quantidade (Unid): 1º planilha de vendas -> 2º UpSeller Qtd -> 3º Oquesobra (CUSTO P. / Custo Unitario)
+    let unid = r.unid > 1 ? r.unid : 1;
+    if (unid === 1 && state.upsellerQtyMap[r.pedido] > 1) {
+      unid = state.upsellerQtyMap[r.pedido];
+    } else if (unid === 1 && sale && sale.custoP > 0 && custoUnit > 0) {
+      const ratio = sale.custoP / custoUnit;
+      if (ratio >= 1.5 && Math.abs(ratio - Math.round(ratio)) < 0.08) {
+        unid = Math.round(ratio);
+      }
+    }
+
     // Lucro Bruto (G) = Recebido (F) - (Unid (C) * Custo)
-    const lucroBruto = recebido - (r.unid * custoUnit);
+    const lucroBruto = recebido - (unid * custoUnit);
 
     // Comissao (H) = 25% de G; se G < 0, H = G
     const comissao = lucroBruto < 0 ? lucroBruto : lucroBruto * 0.25;
@@ -1240,7 +1260,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     return {
       duplicado: isDup ? "X" : "",
       marketplace,
-      unid: r.unid,
+      unid,
       produto: sku || "(SKU não encontrado)",
       skuFromPlatform,
       preco: r.preco,
@@ -1512,6 +1532,7 @@ function saveToLocalStorage() {
   safeSet("jbc_sales_map", JSON.stringify(state.salesMap));
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
+  safeSet("jbc_upseller_qty_map", JSON.stringify(state.upsellerQtyMap));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
   safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
@@ -1583,6 +1604,11 @@ function loadFromLocalStorage() {
     if (savedUpsellerSku) {
       const parsed = JSON.parse(savedUpsellerSku);
       if (parsed && typeof parsed === "object") state.upsellerSkuMap = parsed;
+    }
+    const savedUpsellerQty = localStorage.getItem("jbc_upseller_qty_map");
+    if (savedUpsellerQty) {
+      const parsed = JSON.parse(savedUpsellerQty);
+      if (parsed && typeof parsed === "object") state.upsellerQtyMap = parsed;
     }
     const savedReturns = localStorage.getItem("jbc_returns_map");
     if (savedReturns) {
