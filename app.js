@@ -2483,6 +2483,7 @@ function renderDetailOrdersTable(allOrders) {
   }
 
   const basePriceBySku = buildBasePriceBySku(state.processedOrders);
+  const { taxRate, logisticsRate } = computeGlobalRates(state.processedOrders);
 
   tbody.innerHTML = list.map(o => {
     const globalIdx = state.processedOrders.indexOf(o);
@@ -2526,8 +2527,26 @@ function renderDetailOrdersTable(allOrders) {
         }
         case "preco":
           return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
-        case "recebido":
-          return `<td><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" /></td>`;
+        case "recebido": {
+          const preco = Number(o.preco || 0);
+          const rec = Number(o.recebido || 0);
+          const retInfo = state.returnsMap[o.pedido];
+          const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+          const platFeeVal = preco > 0 ? Math.max(0, preco - rec) : 0;
+          const platFeePct = preco > 0 ? (platFeeVal / preco) * 100 : 0;
+          const taxVal = isCanceled ? 0 : preco * taxRate;
+          const custoPedido = (Number(o.custoUnit || 0) || 0) * (Number(o.unid || 1) || 1);
+          const logVal = isCanceled ? 0 : custoPedido * logisticsRate;
+          const lucroRealEst = (Number(o.lucroBruto || 0) - taxVal - logVal);
+          const popHtml = `<div class="recebido-popover">
+            <div class="recebido-pop-title">Raio-X do Pedido</div>
+            <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
+            <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${isCanceled ? "Isento (Cancel.)" : formatBRL(taxVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Logística (${(logisticsRate * 100).toFixed(1).replace(".", ",")}% s/ Custo):</span><strong>${formatBRL(logVal)}</strong></div>
+            <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real Est.:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
+          </div>`;
+          return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
+        }
         case "lucroBruto":
           return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>`;
         case "comissao":
@@ -4444,6 +4463,39 @@ document.getElementById("expense-detail-close")?.addEventListener("click", () =>
 document.getElementById("expense-detail-overlay")?.addEventListener("click", e => {
   if (e.target.id === "expense-detail-overlay") e.target.hidden = true;
 });
+
+function computeGlobalRates(orders) {
+  let fatEfetivado = 0;
+  let cmvTotal = 0;
+  (orders || []).forEach(o => {
+    const preco = Number(o.preco || 0);
+    const rec = Number(o.recebido || 0);
+    const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
+    const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+    if (!isCanceled && preco > 0) {
+      fatEfetivado += preco;
+      cmvTotal += (Number(o.custoUnit || 0) || 0) * (Number(o.unid || 1) || 1);
+    }
+  });
+
+  // Imposto e Logistica a partir da aba Note (ou padroes configurados)
+  const notes = (state.noteData && state.noteData.notes) ? state.noteData.notes : [];
+  let entregaLocal = 0;
+  let retiradaFabrica = 0;
+  let imposto = 0;
+  notes.forEach(n => {
+    const m = String(n.marcador || "").toLowerCase();
+    const v = Number(n.valor || 0);
+    if (m.includes("entrega local")) entregaLocal += v;
+    else if (m.includes("retirada") || m.includes("fábrica") || m.includes("fabrica")) retiradaFabrica += v;
+    else if (m.includes("imposto")) imposto += v;
+  });
+  if (imposto <= 0) imposto = 8000;
+
+  const taxRate = fatEfetivado > 0 ? imposto / fatEfetivado : 0;
+  const logisticsRate = cmvTotal > 0 ? (entregaLocal + retiradaFabrica) / cmvTotal : 0;
+  return { taxRate, logisticsRate, fatEfetivado, cmvTotal, imposto, entregaLocal, retiradaFabrica };
+}
 
 function saveQtyDismissed() {
   try {
