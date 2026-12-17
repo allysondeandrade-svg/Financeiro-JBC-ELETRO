@@ -1680,6 +1680,7 @@ function saveToLocalStorage() {
   safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
   safeSet("jbc_envio_proprio_applied", JSON.stringify(state.envioProprioApplied));
   safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
+  safeSet("jbc_note_data", JSON.stringify(state.noteData));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
 }
@@ -1716,6 +1717,11 @@ function loadFromLocalStorage() {
     if (savedCostMap) {
       const parsed = JSON.parse(savedCostMap);
       if (parsed && typeof parsed === "object") state.costMap = parsed;
+    }
+    const savedNoteData = localStorage.getItem("jbc_note_data");
+    if (savedNoteData) {
+      const parsed = JSON.parse(savedNoteData);
+      if (parsed && typeof parsed === "object") state.noteData = parsed;
     }
     const savedSalesMap = localStorage.getItem("jbc_sales_map");
     if (savedSalesMap) {
@@ -4917,3 +4923,6 @@ refreshUI();
 renderReturnsPage();
 renderChecklistPage();
 ensureSkuListLoaded();
+if (state.gasUrl && typeof loadOrdersFromGoogleSheet === "function") {
+  loadOrdersFromGoogleSheet(true);
+}
