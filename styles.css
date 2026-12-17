@@ -1362,6 +1362,12 @@ body {
   font-size: 10px;
 }
 
+.return-badge-red {
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+}
+
 
 
 

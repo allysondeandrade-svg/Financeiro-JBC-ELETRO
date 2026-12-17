@@ -52,7 +52,6 @@ const DEFAULT_COLUMNS = [
 ];
 
 const DEFAULT_DETAIL_COLUMNS = [
-  { key: "duplicado", label: "Dup" },
   { key: "unid", label: "Unid" },
   { key: "produto", label: "Produto (SKU)" },
   { key: "preco", label: "Preço" },
@@ -1378,7 +1377,7 @@ function renderOrdersTable() {
       const val = missing ? "" : (o.produto || "");
       return `
       <tr class="${o.duplicado === "X" ? "row-dup" : (missing ? "row-missing-sku" : "")}">
-        <td style="text-align:center"><span class="dup-x">${o.duplicado}</span></td>
+        <td style="text-align:center">${o.duplicado === "X" ? `<span class="return-badge return-badge-red" title="Pedido duplicado">❐</span>` : ""}</td>
         <td>${o.marketplace}</td>
         <td style="text-align:center">${o.unid}</td>
         <td><input class="inline-edit ${missing ? "sku-missing-tag" : ""}" type="text" list="sku-datalist" data-orders-sku-idx="${globalIdx}" value="${val}" placeholder="(SKU não encontrado)" style="min-width:160px" /></td>
@@ -1552,8 +1551,8 @@ function loadFromLocalStorage() {
     }
     const savedDetailCols = localStorage.getItem("jbc_detail_column_order");
     if (savedDetailCols) {
-      const parsed = JSON.parse(savedDetailCols);
-      if (Array.isArray(parsed) && parsed.length === DEFAULT_DETAIL_COLUMNS.length) {
+      const parsed = JSON.parse(savedDetailCols).filter(k => k !== "duplicado");
+      if (Array.isArray(parsed) && parsed.length > 0) {
         state.detailColumnOrder = parsed;
       }
     }
@@ -2403,8 +2402,11 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><select class="inline-edit" data-field="p" style="width:108px">${pOpts.map(opt => `<option value="${opt}" ${curP === opt ? "selected" : ""}>${opt}</option>`).join("")}</select></td>`;
         }
         case "pedido": {
+          const dupBadge = o.duplicado === "X"
+            ? `<span class="return-badge return-badge-red" title="Pedido duplicado (aparece mais de uma vez)">❐</span>`
+            : "";
           const retBadge = renderReturnBadgeHtml(state.returnsMap[o.pedido]);
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${retBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
