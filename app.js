@@ -744,9 +744,8 @@ async function handleBulkFiles(fileList) {
           const tarifa = idxTarifa !== -1 ? parseNumber(row[idxTarifa]) : 0;
 
           if (tipo.includes("reembolso") || tipo.includes("refund")) {
-            if (tarifa > 0) {
-              state.amazonRefundFeeMap[pedido] = tarifa;
-            }
+            const totalReemb = idxTotalBrl !== -1 ? parseNumber(row[idxTotalBrl]) : 0;
+            state.amazonRefundFeeMap[pedido] = { tarifa, total: totalReemb };
             state.returnsMap[pedido] = {
               pedido,
               plataforma: detectedPlatform || "Amazon JBC",
@@ -754,7 +753,7 @@ async function handleBulkFiles(fileList) {
               solucao: "Reembolso Amazon",
               motivo: `Reembolso Amazon${tarifa > 0 ? ` (estorno tarifa +${formatBRL(tarifa)})` : ""}`,
               sku: "",
-              valorPlanilha: idxTotalBrl !== -1 ? parseNumber(row[idxTotalBrl]) : 0
+              valorPlanilha: totalReemb
             };
             refundCount++;
             continue;
@@ -1160,13 +1159,21 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     if (sku) skuMatched++;
 
     // Para Amazon (e plataformas que usam LIQ MKT P. do Oquesobra), puxa recebido do Oquesobra
-    // Se houver estorno de tarifa de Reembolso Amazon, soma ao recebido (ex: -46,78 + 16,94 = -29,84)
+    // Se houver Reembolso Amazon:
+    // - Recebido negativo (Oquesobra ja zerou a venda): soma estorno de tarifa (ex: -46,78 + 16,94 = -29,84)
+    // - Recebido positivo (Oquesobra ainda esta como venda paga): soma (total) (BRL) do reembolso (ex: 108,21 - 132,51 = -24,30)
     let recebido = (r.useOquesobraLiq && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0)
       ? sale.liqMkt
       : r.recebido;
-    const amazonRefundFee = state.amazonRefundFeeMap[r.pedido] || 0;
-    if (r.useOquesobraLiq && amazonRefundFee > 0 && recebido < 0) {
-      recebido = Number((recebido + amazonRefundFee).toFixed(2));
+    const amzRef = state.amazonRefundFeeMap[r.pedido];
+    if (r.useOquesobraLiq && amzRef) {
+      const tarifa = typeof amzRef === "object" ? (amzRef.tarifa || 0) : Number(amzRef || 0);
+      const totalReemb = typeof amzRef === "object" ? (amzRef.total || 0) : 0;
+      if (recebido < 0 && tarifa > 0) {
+        recebido = Number((recebido + tarifa).toFixed(2));
+      } else if (recebido > 0 && totalReemb < 0) {
+        recebido = Number((recebido + totalReemb).toFixed(2));
+      }
     }
 
     const isDup = counts[r.pedido] >= 2 || state.existingOrders.has(r.pedido);
@@ -3514,7 +3521,8 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
           const tipo = normalizeHeader(row[idxTipo]);
           if (!tipo.includes("reembolso") && !tipo.includes("refund")) continue;
           const tarifa = parseNumber(row[idxTarifa]);
-          if (tarifa > 0) state.amazonRefundFeeMap[ped] = tarifa;
+          const totalReemb = idxTotal !== -1 ? parseNumber(row[idxTotal]) : 0;
+          state.amazonRefundFeeMap[ped] = { tarifa, total: totalReemb };
           state.returnsMap[ped] = {
             pedido: ped,
             plataforma: plat,
@@ -3522,14 +3530,19 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
             solucao: "Reembolso Amazon",
             motivo: `Reembolso Amazon${tarifa > 0 ? ` (estorno tarifa +${formatBRL(tarifa)})` : ""}`,
             sku: "",
-            valorPlanilha: idxTotal !== -1 ? parseNumber(row[idxTotal]) : 0
+            valorPlanilha: totalReemb
           };
           totalAdded++;
           const existing = state.processedOrders.find(o => o.pedido === ped);
-          if (existing && tarifa > 0 && existing.recebido < 0) {
+          if (existing) {
             const sale = state.salesMap[ped];
-            const baseLiq = (sale && sale.liqMkt < 0) ? sale.liqMkt : existing.recebido;
-            const corrected = Number((baseLiq + tarifa).toFixed(2));
+            const baseLiq = (sale && sale.liqMkt !== undefined && sale.liqMkt !== 0) ? sale.liqMkt : existing.recebido;
+            let corrected = existing.recebido;
+            if (baseLiq < 0 && tarifa > 0) {
+              corrected = Number((baseLiq + tarifa).toFixed(2));
+            } else if (baseLiq > 0 && totalReemb < 0) {
+              corrected = Number((baseLiq + totalReemb).toFixed(2));
+            }
             if (Math.abs(existing.recebido - corrected) >= 0.01) {
               toUpdate.push({ order: existing, newRec: corrected });
             }
