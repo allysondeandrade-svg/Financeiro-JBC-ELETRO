@@ -2532,7 +2532,9 @@ function renderDetailOrdersTable(allOrders) {
           const platFeeVal = preco > 0 ? Math.max(0, preco - rec) : 0;
           const platFeePct = preco > 0 ? (platFeeVal / preco) * 100 : 0;
           const taxVal = isCanceled ? 0 : preco * taxRate;
-          const custoPedido = (Number(o.custoUnit || 0) || 0) * (Number(o.unid || 1) || 1);
+          const skuK = String(o.produto || "").trim().toLowerCase();
+          const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
+          const custoPedido = unitC * (Number(o.unid || 1) || 1);
           const logVal = isCanceled ? 0 : custoPedido * logisticsRate;
           const lucroRealEst = (Number(o.lucroBruto || 0) - taxVal - logVal);
           const popHtml = `<div class="recebido-popover">
@@ -4471,7 +4473,9 @@ function computeGlobalRates(orders) {
     const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
     if (!isCanceled && preco > 0) {
       fatEfetivado += preco;
-      cmvTotal += (Number(o.custoUnit || 0) || 0) * (Number(o.unid || 1) || 1);
+      const skuK = String(o.produto || "").trim().toLowerCase();
+      const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
+      cmvTotal += unitC * (Number(o.unid || 1) || 1);
     }
   });
 
@@ -4496,6 +4500,8 @@ function computeGlobalRates(orders) {
     else if (m.includes("retirada") || m.includes("fábrica") || m.includes("fabrica")) retiradaFabrica += v;
     else if (imposto <= 0 && (m.includes("imposto") || d.includes("imposto"))) imposto += v;
   });
+  if (entregaLocal <= 0) entregaLocal = Number(execDesp.entregaLocal || 0);
+  if (retiradaFabrica <= 0) retiradaFabrica = Number(execDesp.retiradaFabrica || 0);
   if (imposto <= 0) imposto = 8000;
 
   const taxRate = fatEfetivado > 0 ? imposto / fatEfetivado : 0;
