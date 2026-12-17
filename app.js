@@ -220,6 +220,16 @@ function cleanOrderId(val) {
     .trim();
 }
 
+function normalizeDeliveryName(env) {
+  const raw = String(env || "").trim();
+  if (!raw) return "";
+  const norm = normalizeHeader(raw);
+  if (norm.includes("mercado") && norm.includes("agencia")) return "Agência";
+  if (norm.includes("mercado") && (norm.includes("fufillment") || norm.includes("fulfillment"))) return "Full";
+  if (norm.includes("mercado") && norm.includes("flex")) return "Flex";
+  return raw;
+}
+
 function parseNumber(val) {
   if (typeof val === "number") return val;
   if (val === null || val === undefined || val === "") return 0;
@@ -612,7 +622,7 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
       if (!isMl && subPed && !keys.includes(subPed)) keys.push(subPed);
       if (!keys.length) continue;
 
-      const env = String(rows[r][idxEnv] || "").trim();
+      const env = normalizeDeliveryName(rows[r][idxEnv]);
       const skuArm = idxSkuArm !== -1 ? String(rows[r][idxSkuArm] || "").trim() : "";
       const qtyUp = idxQtyUp !== -1 ? parseNumber(rows[r][idxQtyUp]) : 0;
       const valProd = idxValProd !== -1 ? parseNumber(rows[r][idxValProd]) : 0;
@@ -979,7 +989,7 @@ async function handleBulkFiles(fileList) {
           if (!isMl && subPed && !keys.includes(subPed)) keys.push(subPed);
           if (!keys.length) continue;
 
-          const env = String(firstSheetRows[r][idxEnv] || "").trim();
+          const env = normalizeDeliveryName(firstSheetRows[r][idxEnv]);
           const skuArm = idxSkuArm !== -1 ? String(firstSheetRows[r][idxSkuArm] || "").trim() : "";
           const qtyUp = idxQtyUp !== -1 ? parseNumber(firstSheetRows[r][idxQtyUp]) : 0;
           const valProd = idxValProd !== -1 ? parseNumber(firstSheetRows[r][idxValProd]) : 0;
@@ -1290,8 +1300,8 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     const margem = preco > 0 ? lucroLiq / preco : 0;
 
     // Se o pedido existir no UpSeller (por pedido ou PACK_ID) e a entrega vier vazia ou generica ("Amazon"), puxa o Metodo de Envio
-    const upsellerEntrega = state.upsellerMap[r.pedido] || (r.altPedido ? state.upsellerMap[r.altPedido] : "") || "";
-    const entregaFinal = (!r.entrega || r.entrega === "Amazon") && upsellerEntrega ? upsellerEntrega : (r.entrega || upsellerEntrega);
+    const upsellerEntrega = normalizeDeliveryName(state.upsellerMap[r.pedido] || (r.altPedido ? state.upsellerMap[r.altPedido] : "") || "");
+    const entregaFinal = (!r.entrega || r.entrega === "Amazon") && upsellerEntrega ? upsellerEntrega : normalizeDeliveryName(r.entrega || upsellerEntrega);
 
     return {
       duplicado: isDup ? "X" : "",
@@ -3384,10 +3394,14 @@ async function offerUpSellerSyncToSheet() {
   state.processedOrders.forEach(o => {
     if (!o.pedido) return;
     const changes = {};
-    const upEnv = state.upsellerMap[o.pedido] || "";
+    const upEnv = normalizeDeliveryName(state.upsellerMap[o.pedido] || "");
     const curEnv = String(o.entrega || "").trim();
-    if (upEnv && (!curEnv || curEnv === "Amazon")) {
+    const curEnvNorm = normalizeDeliveryName(curEnv);
+    if (upEnv && (!curEnv || curEnv === "Amazon" || curEnvNorm !== curEnv)) {
       changes.entrega = upEnv;
+      entCount++;
+    } else if (curEnv && curEnvNorm !== curEnv) {
+      changes.entrega = curEnvNorm;
       entCount++;
     }
 
@@ -4071,6 +4085,42 @@ document.getElementById("btn-clear-checklist")?.addEventListener("click", async 
   delete state.importChecklist[m];
   saveToLocalStorage();
   renderChecklistPage();
+});
+
+// Importar Planilha direto de dentro da pagina da plataforma
+document.getElementById("file-detail-import")?.addEventListener("change", async e => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = "";
+  if (!files.length) return;
+  const plat = state.activePlatform;
+  if (!plat) return;
+
+  // Limpa fila anterior para importar somente o arquivo escolhido aqui
+  state.bulkQueue = [];
+  state.incomeRows = [];
+  await handleBulkFiles(files);
+
+  // Forca a plataforma ativa nos itens importados
+  state.bulkQueue.forEach(item => {
+    if (item.type === "income") item.platform = plat;
+  });
+  rebuildIncomeFromBulk();
+
+  if (!state.incomeRows.length) {
+    showPopup("Aviso", "Nenhum pedido de venda reconhecido no arquivo selecionado.", true);
+    return;
+  }
+
+  const onlyNew = await showConfirmPopup(
+    `Importar para ${plat}`,
+    `Foram lidos ${state.incomeRows.length} pedido(s) para "${plat}". Deseja importar APENAS pedidos novos (ignorando os que já existem na aba "${state.activeMonth}")?`,
+    "Sim, apenas novos"
+  );
+
+  const chk = document.getElementById("chk-only-new-orders");
+  if (chk) chk.checked = onlyNew;
+
+  document.getElementById("btn-process")?.click();
 });
 
 // =========================================================
