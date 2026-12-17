@@ -105,6 +105,9 @@ const state = {
   noteData: { notes: [], envioProprioMap: {} },
   envioProprioApplied: {}, // { [pedido]: { originalRecebido, fretePago } }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
+  qtySuggestionDismissed: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_qty_dismissed_v1") || "{}"); } catch { return {}; }
+  })(),
   processedOrders: [],
   usingDemo: true
 };
@@ -2479,14 +2482,32 @@ function renderDetailOrdersTable(allOrders) {
     return;
   }
 
+  const basePriceBySku = buildBasePriceBySku(state.processedOrders);
+
   tbody.innerHTML = list.map(o => {
     const globalIdx = state.processedOrders.indexOf(o);
     const cells = visibleCols.map(col => {
       switch (col.key) {
         case "duplicado":
           return `<td style="text-align:center"><span class="dup-x">${o.duplicado || ""}</span></td>`;
-        case "unid":
-          return `<td><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" /></td>`;
+        case "unid": {
+          const sug = getQuantitySuggestion(o, basePriceBySku);
+          let qtyBadge = "";
+          if (sug) {
+            qtyBadge = `<span class="qty-badge-wrap">
+              <span class="sku-platform-badge" tabindex="0">!</span>
+              <div class="qty-popover">
+                <div class="qty-popover-title">Sugestão: ${sug.qty} un</div>
+                <div class="qty-popover-reason">${sug.reason}</div>
+                <div class="qty-popover-actions">
+                  <button type="button" class="qty-pop-btn qty-pop-btn-accept" data-accept-qty="${sug.qty}" data-order-idx="${globalIdx}">✓ Aceitar (${sug.qty})</button>
+                  <button type="button" class="qty-pop-btn qty-pop-btn-reject" data-reject-qty="${o.pedido}">✕ Recusar</button>
+                </div>
+              </div>
+            </span>`;
+          }
+          return `<td><div class="qty-cell-wrap"><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" />${qtyBadge}</div></td>`;
+        }
         case "produto": {
           const hintSku = state.platformSkuHints[o.pedido] || "";
           const isEmpty = !o.produto || o.produto === "(SKU não encontrado)";
@@ -2629,6 +2650,10 @@ document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   }
 
   order[field] = newVal;
+  if (field === "unid" && order.pedido) {
+    state.qtySuggestionDismissed[order.pedido] = true;
+    saveQtyDismissed();
+  }
   if (field === "produto") {
     order.skuFromPlatform = false;
     if (order.pedido && state.platformSkuHints[order.pedido]) {
@@ -4418,6 +4443,113 @@ document.getElementById("expense-detail-close")?.addEventListener("click", () =>
 });
 document.getElementById("expense-detail-overlay")?.addEventListener("click", e => {
   if (e.target.id === "expense-detail-overlay") e.target.hidden = true;
+});
+
+function saveQtyDismissed() {
+  try {
+    localStorage.setItem("jbc_qty_dismissed_v1", JSON.stringify(state.qtySuggestionDismissed || {}));
+  } catch {}
+}
+
+function buildBasePriceBySku(orders) {
+  const bySku = {};
+  (orders || []).forEach(o => {
+    const sku = String(o.produto || "").trim().toLowerCase();
+    const preco = Number(o.preco || 0);
+    const unid = Number(o.unid || 1);
+    if (!sku || sku === "(sku não encontrado)" || preco <= 0 || unid <= 0) return;
+    const unitP = preco / unid;
+    if (!bySku[sku]) bySku[sku] = [];
+    bySku[sku].push(unitP);
+  });
+  const base = {};
+  Object.keys(bySku).forEach(sku => {
+    const arr = bySku[sku].sort((a, b) => a - b);
+    if (arr.length >= 2) {
+      // Usa o 20º percentil como referencia de preco unitario (evita distorcao por pedidos 2x/3x)
+      base[sku] = arr[Math.floor(arr.length * 0.2)];
+    }
+  });
+  return base;
+}
+
+function getQuantitySuggestion(order, basePriceBySku) {
+  if (!order || !order.pedido) return null;
+  if (state.qtySuggestionDismissed && state.qtySuggestionDismissed[order.pedido]) return null;
+  if (Number(order.unid) !== 1) return null;
+
+  // 1) UpSeller (Quantidade de Produtos)
+  const upQty = state.upsellerQtyMap ? Number(state.upsellerQtyMap[order.pedido] || 0) : 0;
+  if (upQty >= 2 && upQty <= 20) {
+    return { qty: Math.round(upQty), reason: `UpSeller indica ${Math.round(upQty)} un` };
+  }
+
+  const skuLower = String(order.produto || "").trim().toLowerCase();
+  const unitCost = skuLower ? Number(state.costMap[skuLower] || 0) : 0;
+
+  // 2) Oquesobra (CUSTO P. ÷ Custo Unitário)
+  const oq = state.salesMap ? state.salesMap[order.pedido] : null;
+  const oqCusto = oq ? Number(oq.custo || oq.custoP || 0) : 0;
+  if (unitCost > 0 && oqCusto > unitCost * 1.6) {
+    const ratio = oqCusto / unitCost;
+    const rounded = Math.round(ratio);
+    if (rounded >= 2 && rounded <= 20 && Math.abs(ratio - rounded) <= 0.25) {
+      return { qty: rounded, reason: `Oquesobra (Custo ÷ Unit.) indica ${rounded} un` };
+    }
+  }
+
+  // 3) Heuristica de Preco (pedido com preco ~2x, ~3x... do preco unitario do mesmo SKU)
+  const basePrice = skuLower && basePriceBySku ? Number(basePriceBySku[skuLower] || 0) : 0;
+  const preco = Number(order.preco || 0);
+  if (basePrice > 0 && preco > basePrice * 1.75) {
+    const ratio = preco / basePrice;
+    const rounded = Math.round(ratio);
+    if (rounded >= 2 && rounded <= 10 && Math.abs(ratio - rounded) <= 0.18) {
+      return { qty: rounded, reason: `Preço (~${rounded}x o unitário ${formatBRL(basePrice)})` };
+    }
+  }
+
+  return null;
+}
+
+document.addEventListener("click", e => {
+  const acceptBtn = e.target.closest("[data-accept-qty]");
+  if (acceptBtn) {
+    e.stopPropagation();
+    const idx = Number(acceptBtn.dataset.orderIdx);
+    const newQty = Number(acceptBtn.dataset.acceptQty);
+    const order = state.processedOrders[idx];
+    if (!order || !newQty) return;
+    order.unid = newQty;
+    if (order.pedido) {
+      state.qtySuggestionDismissed[order.pedido] = true;
+      saveQtyDismissed();
+    }
+    const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+    const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
+    order.custoUnit = custoUnit;
+    order.lucroBruto = order.recebido - (order.unid * custoUnit);
+    order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+    order.lucroLiq = order.lucroBruto - order.comissao;
+    order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+
+    saveToLocalStorage();
+    renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+    renderPlatformDetail();
+    queueOrderSaveToSheet(order, { unid: newQty });
+    return;
+  }
+
+  const rejectBtn = e.target.closest("[data-reject-qty]");
+  if (rejectBtn) {
+    e.stopPropagation();
+    const pedido = rejectBtn.dataset.rejectQty;
+    if (pedido) {
+      state.qtySuggestionDismissed[pedido] = true;
+      saveQtyDismissed();
+      renderPlatformDetail();
+    }
+  }
 });
 
 // =========================================================
