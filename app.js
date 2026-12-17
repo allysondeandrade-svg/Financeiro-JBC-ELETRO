@@ -100,6 +100,7 @@ const state = {
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
+  importChecklist: {}, // { [month]: { _oquesobra, _upseller, [platform]: { sales, returns } } }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   processedOrders: [],
   usingDemo: true
@@ -568,6 +569,9 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
       }
     }
     saveToLocalStorage();
+    const idxUpDate = colIndexByHeader(h, ["horadopedido", "data", "datadecriacao"]);
+    const upDates = idxUpDate !== -1 ? rows.slice(headerInfo.rowIndex + 1).map(r => r[idxUpDate]) : [];
+    recordChecklistEntry("_upseller", "sales", extractDateRange(upDates, file.name), file.name, count);
     statusEl.textContent = `UpSeller salvo: ${count} entregas e ${skuCount} SKUs (Armazém) indexados.`;
     statusEl.classList.add("ok");
     appendLog(`[UpSeller] ${file.name} carregada e salva (${count} entregas, ${skuCount} SKUs Armazém).`);
@@ -627,6 +631,9 @@ document.getElementById("file-sales").addEventListener("change", async e => {
     statusEl.textContent = `Oquesobra carregado e salvo: ${count} pedidos indexados para PROCV.`;
     statusEl.classList.add("ok");
     saveToLocalStorage();
+    const idxOqDate = colIndexByHeader(h, ["datahora", "data"]);
+    const oqDates = idxOqDate !== -1 ? rows.slice(headerInfo.rowIndex + 1).map(r => r[idxOqDate]) : [];
+    recordChecklistEntry("_oquesobra", "sales", extractDateRange(oqDates, file.name), file.name, count);
     appendLog(`[Oquesobra] ${file.name} carregada e salva (${count} pedidos para PROCV).`);
   } catch (err) {
     statusEl.textContent = `Erro ao ler Oquesobra: ${err.message}`;
@@ -682,11 +689,14 @@ async function handleBulkFiles(fileList) {
         const idxQtd = colIndexByHeader(h, ["quantidade", "qtd"]);
 
         const parsed = [];
+        const dateColIdx = colIndexByHeader(h, ["datalancamento", "datadeconclusao", "datadacriacao", "data"]);
+        const rowDates = [];
         for (let r = incomeHeader.rowIndex + 1; r < rendaRows.length; r++) {
           const row = rendaRows[r];
           if (String(row[idxVer] || "").trim().toLowerCase() !== "sku") continue;
           const pedido = cleanOrderId(row[idxPedido]);
           if (!pedido) continue;
+          if (dateColIdx !== -1) rowDates.push(row[dateColIdx]);
           parsed.push({
             pedido,
             preco: parseNumber(row[idxPreco]),
@@ -696,6 +706,7 @@ async function handleBulkFiles(fileList) {
             sourcePlatform: detectedPlatform || "Shopee JBC"
           });
         }
+        recordChecklistEntry(detectedPlatform || "Shopee JBC", "sales", extractDateRange(rowDates, file.name), file.name, parsed.length);
 
         // Evita duplicar o mesmo arquivo na fila
         state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
@@ -768,6 +779,9 @@ async function handleBulkFiles(fileList) {
         }
 
         if (parsed.length > 0) {
+          const idxAmzDate = colIndexByHeader(h, ["data"]);
+          const amzDates = idxAmzDate !== -1 ? firstSheetRows.slice(amazonHeader.rowIndex + 1).map(r => r[idxAmzDate]) : [];
+          recordChecklistEntry(detectedPlatform || "Amazon JBC", "sales", extractDateRange(amzDates, file.name), file.name, parsed.length);
           state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
           state.bulkQueue.push({
             id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -810,8 +824,10 @@ async function handleBulkFiles(fileList) {
             (idxSource !== -1 ? cleanOrderId(row[idxSource]) : "");
           if (!pedido) continue;
 
+          const packId = idxPack !== -1 ? cleanOrderId(row[idxPack]) : "";
           parsed.push({
             pedido,
+            altPedido: packId && packId !== pedido ? packId : "",
             preco: parseNumber(row[idxGross]),
             recebido: idxNet !== -1 ? parseNumber(row[idxNet]) : 0,
             useOquesobraLiq: true,
@@ -822,6 +838,10 @@ async function handleBulkFiles(fileList) {
             sourcePlatform: detectedPlatform || "Mercado Livre JBC"
           });
         }
+
+        const idxMlDate = colIndexByHeader(h, ["releasedate", "moneyreleasedate", "date", "data"]);
+        const mlDates = idxMlDate !== -1 ? firstSheetRows.slice(mlHeader.rowIndex + 1).map(r => r[idxMlDate]) : [];
+        recordChecklistEntry(detectedPlatform || "Mercado Livre JBC", "sales", extractDateRange(mlDates, file.name), file.name, parsed.length);
 
         state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
         state.bulkQueue.push({
@@ -1167,8 +1187,8 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // Margem (N) = I / E
     const margem = r.preco > 0 ? lucroLiq / r.preco : 0;
 
-    // Se o pedido existir no UpSeller e a entrega vier vazia ou generica ("Amazon"), puxa o Metodo de Envio do UpSeller
-    const upsellerEntrega = state.upsellerMap[r.pedido] || "";
+    // Se o pedido existir no UpSeller (por pedido ou PACK_ID) e a entrega vier vazia ou generica ("Amazon"), puxa o Metodo de Envio
+    const upsellerEntrega = state.upsellerMap[r.pedido] || (r.altPedido ? state.upsellerMap[r.altPedido] : "") || "";
     const entregaFinal = (!r.entrega || r.entrega === "Amazon") && upsellerEntrega ? upsellerEntrega : (r.entrega || upsellerEntrega);
 
     return {
@@ -1448,6 +1468,7 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
+  safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
   safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
@@ -1534,6 +1555,11 @@ function loadFromLocalStorage() {
     if (savedAmzFees) {
       const parsed = JSON.parse(savedAmzFees);
       if (parsed && typeof parsed === "object") state.amazonRefundFeeMap = parsed;
+    }
+    const savedChecklist = localStorage.getItem("jbc_import_checklist");
+    if (savedChecklist) {
+      const parsed = JSON.parse(savedChecklist);
+      if (parsed && typeof parsed === "object") state.importChecklist = parsed;
     }
     const savedPlatHints = localStorage.getItem("jbc_platform_sku_hints");
     if (savedPlatHints) {
@@ -3400,6 +3426,9 @@ function parseMlReturnsFromRows(rows, headerInfo, fileName) {
   });
 
   saveToLocalStorage();
+  const idxMlRetDate = colIndexByHeader(h, ["datadecriacao", "datecreated", "data"]);
+  const mlRetDates = idxMlRetDate !== -1 ? rows.slice(headerInfo.rowIndex + 1).map(r => r[idxMlRetDate]) : [];
+  recordChecklistEntry(plat, "returns", extractDateRange(mlRetDates, fileName), fileName, count);
   const statusEl = document.getElementById("status-returns");
   if (statusEl) {
     statusEl.textContent = `Devoluções salvas: ${Object.keys(state.returnsMap).length} pedido(s) indexado(s).`;
@@ -3444,6 +3473,9 @@ function parseReturnsFromRows(rows, headerInfo, fileName) {
   }
 
   saveToLocalStorage();
+  const idxRetDate = colIndexByHeader(h, ["datadecriacao", "data"]);
+  const retDates = idxRetDate !== -1 ? rows.slice(headerInfo.rowIndex + 1).map(r => r[idxRetDate]) : [];
+  recordChecklistEntry(detectedPlat, "returns", extractDateRange(retDates, fileName), fileName, count);
   const statusEl = document.getElementById("status-returns");
   if (statusEl) {
     statusEl.textContent = `Devoluções salvas: ${Object.keys(state.returnsMap).length} pedido(s) indexado(s).`;
@@ -3702,6 +3734,162 @@ document.getElementById("btn-export-returns")?.addEventListener("click", () => {
 });
 
 // =========================================================
+// CHECKLIST DE IMPORTACOES (DATAS + DEVOLUCOES PENDENTES)
+// =========================================================
+function parseAnyDate(val) {
+  if (!val) return null;
+  if (val instanceof Date && !isNaN(val)) return val;
+  if (typeof val === "number" && val > 20000 && val < 80000) {
+    // Excel serial date
+    return new Date(Math.round((val - 25569) * 86400 * 1000));
+  }
+  const s = String(val).trim();
+  // dd/mm/yyyy ou dd-mm-yyyy
+  const mBr = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+  if (mBr) return new Date(Number(mBr[3]), Number(mBr[2]) - 1, Number(mBr[1]));
+  // yyyy-mm-dd
+  const mIso = s.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
+  if (mIso) return new Date(Number(mIso[1]), Number(mIso[2]) - 1, Number(mIso[3]));
+  return null;
+}
+
+function extractDateRange(rawDates, fileName) {
+  let minD = null, maxD = null;
+  (rawDates || []).forEach(v => {
+    const d = parseAnyDate(v);
+    if (!d || isNaN(d)) return;
+    if (!minD || d < minD) minD = d;
+    if (!maxD || d > maxD) maxD = d;
+  });
+  // Fallback: tenta extrair datas do nome do arquivo (ex: 20261201_20261214 ou 01_12_2026_a_15_12_2026)
+  if (!maxD && fileName) {
+    const ymd = [...fileName.matchAll(/(20\d{2})(\d{2})(\d{2})/g)].map(m => new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    const dmy = [...fileName.matchAll(/(\d{2})[\-_](\d{2})[\-_](20\d{2})/g)].map(m => new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+    [...ymd, ...dmy].forEach(d => {
+      if (!minD || d < minD) minD = d;
+      if (!maxD || d > maxD) maxD = d;
+    });
+  }
+  const fmt = d => d ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}` : "";
+  return {
+    minStr: fmt(minD),
+    maxStr: fmt(maxD),
+    maxDay: maxD ? maxD.getDate() : 0
+  };
+}
+
+function recordChecklistEntry(platformKey, kind, range, fileName, count) {
+  const m = state.activeMonth || "Dez26";
+  if (!state.importChecklist[m]) state.importChecklist[m] = {};
+  if (platformKey === "_oquesobra" || platformKey === "_upseller") {
+    state.importChecklist[m][platformKey] = {
+      ...range,
+      fileName,
+      count,
+      updatedAt: new Date().toLocaleString("pt-BR")
+    };
+  } else {
+    if (!state.importChecklist[m][platformKey]) state.importChecklist[m][platformKey] = {};
+    state.importChecklist[m][platformKey][kind] = {
+      ...range,
+      fileName,
+      count,
+      updatedAt: new Date().toLocaleString("pt-BR")
+    };
+  }
+  saveToLocalStorage();
+  renderChecklistPage();
+}
+
+function renderChecklistPage() {
+  const tbody = document.getElementById("checklist-tbody");
+  if (!tbody) return;
+  const m = state.activeMonth || "Dez26";
+  const label = document.getElementById("checklist-month-label");
+  if (label) label.textContent = m;
+
+  const monthData = state.importChecklist[m] || {};
+
+  // Cards Oquesobra e UpSeller
+  const oq = monthData._oquesobra;
+  const up = monthData._upseller;
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setTxt("chk-oquesobra-date", oq && oq.maxDay ? `Até Dia ${String(oq.maxDay).padStart(2, "0")} (${oq.maxStr})` : (Object.keys(state.salesMap).length ? `${Object.keys(state.salesMap).length} pedidos na memória` : "Não importada"));
+  setTxt("chk-oquesobra-info", oq ? `${oq.minStr ? oq.minStr + " a " + oq.maxStr + " • " : ""}${oq.count} pedidos` : "Suba na aba Importar Planilhas");
+  setTxt("chk-upseller-date", up && up.maxDay ? `Até Dia ${String(up.maxDay).padStart(2, "0")} (${up.maxStr})` : (Object.keys(state.upsellerMap).length ? `${Object.keys(state.upsellerMap).length} entregas na memória` : "Não importada"));
+  setTxt("chk-upseller-info", up ? `${up.minStr ? up.minStr + " a " + up.maxStr + " • " : ""}${up.count} entregas` : "Suba na aba Importar Planilhas");
+
+  // Conta plataformas com pedidos/devolucoes
+  const platOrderCounts = {};
+  state.processedOrders.forEach(o => {
+    if (o.marketplace) platOrderCounts[o.marketplace] = (platOrderCounts[o.marketplace] || 0) + 1;
+  });
+  const platRetCounts = {};
+  Object.values(state.returnsMap || {}).forEach(r => {
+    if (r.plataforma) platRetCounts[r.plataforma] = (platRetCounts[r.plataforma] || 0) + 1;
+  });
+
+  let salesDone = 0;
+  let returnsMissing = 0;
+  const totalPlats = state.platforms.length;
+
+  tbody.innerHTML = state.platforms.map(p => {
+    const entry = monthData[p.name] || {};
+    const s = entry.sales;
+    const r = entry.returns;
+    const hasSales = Boolean(s || platOrderCounts[p.name]);
+    const hasReturns = Boolean(r || platRetCounts[p.name]);
+    if (hasSales) salesDone++;
+    if (p.name !== "Facebook" && !hasReturns) returnsMissing++;
+
+    const salesStatus = hasSales
+      ? `<span style="color:#16a34a;font-weight:700">✓ Importada (${platOrderCounts[p.name] || (s ? s.count : 0)})</span>`
+      : `<span class="muted">Pendente</span>`;
+
+    const periodText = s && s.maxDay
+      ? `<strong>Dia ${String(s.maxDay).padStart(2, "0")}</strong> <span class="muted">(${s.minStr || "?"} a ${s.maxStr})</span>`
+      : (hasSales ? `<span class="muted">Sem data na planilha</span>` : "-");
+
+    const nextText = s && s.maxDay
+      ? `<span style="color:#2563eb;font-weight:700">A partir do Dia ${String(s.maxDay + 1).padStart(2, "0")}</span>`
+      : "-";
+
+    const retStatus = p.name === "Facebook"
+      ? `<span class="muted">N/A (PDV)</span>`
+      : (hasReturns
+        ? `<span style="color:#16a34a;font-weight:700">✓ Importada (${platRetCounts[p.name] || (r ? r.count : 0)})</span>`
+        : `<span style="color:#dc2626;font-weight:700">✕ Falta subir</span>`);
+
+    const retDay = r && r.maxDay
+      ? `<strong>Dia ${String(r.maxDay).padStart(2, "0")}</strong> <span class="muted">(${r.maxStr})</span>`
+      : (hasReturns ? `<span class="muted">Carregada</span>` : "-");
+
+    return `
+      <tr>
+        <td style="background:${p.color};color:${p.textColor || "#fff"};font-weight:600">${p.name}</td>
+        <td>${salesStatus}</td>
+        <td>${periodText}</td>
+        <td>${nextText}</td>
+        <td>${retStatus}</td>
+        <td>${retDay}</td>
+      </tr>
+    `;
+  }).join("");
+
+  setTxt("chk-sales-done", `${salesDone} / ${totalPlats}`);
+  setTxt("chk-returns-missing", returnsMissing);
+}
+
+document.querySelector('[data-tab="checklist"]')?.addEventListener("click", renderChecklistPage);
+document.getElementById("btn-clear-checklist")?.addEventListener("click", () => {
+  const m = state.activeMonth || "Dez26";
+  if (!confirm(`Limpar o checklist de importações do mês "${m}"?`)) return;
+  delete state.importChecklist[m];
+  saveToLocalStorage();
+  renderChecklistPage();
+});
+
+// =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================
 const savedTheme = localStorage.getItem("jbc_theme_color");
@@ -3717,4 +3905,5 @@ loadFromLocalStorage();
 renderSkuDatalist();
 refreshUI();
 renderReturnsPage();
+renderChecklistPage();
 ensureSkuListLoaded();

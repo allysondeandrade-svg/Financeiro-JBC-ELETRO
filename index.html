@@ -50,6 +50,7 @@
         <button class="tab-btn" data-tab="import">Importar Planilhas</button>
         <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
         <button class="tab-btn" data-tab="returns">Devoluções (<span id="returns-count">0</span>)</button>
+        <button class="tab-btn" data-tab="checklist">Checklist</button>
         <button class="tab-btn" data-tab="logs">Registros</button>
         <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
       </nav>
@@ -658,6 +659,58 @@
         </div>
       </div>
     </section>
+
+    <!-- ABA CHECKLIST DE IMPORTACOES -->
+    <section id="tab-checklist" class="tab-panel">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin:0;font-size:18px">Checklist de Importações — <span id="checklist-month-label">Dez26</span></h2>
+          <p class="muted" style="margin:4px 0 0">Acompanhe até qual dia cada plataforma foi importada (para saber a partir de qual dia baixar a próxima) e quais devoluções faltam subir.</p>
+        </div>
+        <div class="toolbar-actions">
+          <button id="btn-clear-checklist" class="btn btn-danger-outline" type="button">Limpar Checklist do Mês</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:16px">
+        <div class="kpi-card">
+          <span class="kpi-label">Base Oquesobra</span>
+          <strong class="kpi-value" id="chk-oquesobra-date" style="font-size:16px">Não importada</strong>
+          <span class="muted" id="chk-oquesobra-info" style="font-size:12px">-</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Base UpSeller (Entregas)</span>
+          <strong class="kpi-value" id="chk-upseller-date" style="font-size:16px">Não importada</strong>
+          <span class="muted" id="chk-upseller-info" style="font-size:12px">-</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Vendas Importadas</span>
+          <strong class="kpi-value" id="chk-sales-done">0 / 0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Devoluções Faltando</span>
+          <strong class="kpi-value" id="chk-returns-missing" style="color:#dc2626">0</strong>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Plataforma</th>
+                <th>Vendas (Status)</th>
+                <th>Período / Último Dia</th>
+                <th>Próxima Importação</th>
+                <th>Devolução (Status)</th>
+                <th>Último Dia Devolução</th>
+              </tr>
+            </thead>
+            <tbody id="checklist-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Barra de carregamento/salvamento no canto inferior direito -->
@@ -684,6 +737,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261216o"></script>
+  <script src="app.js?v=20261216p"></script>
 </body>
 </html>
