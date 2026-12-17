@@ -730,13 +730,16 @@
       <div class="popup-icon" id="popup-icon">✓</div>
       <h3 id="popup-title">Tarefa concluída!</h3>
       <p id="popup-message"></p>
-      <button id="popup-close-btn" class="btn btn-primary" type="button">OK</button>
+      <div class="popup-actions" style="display:flex;gap:10px;justify-content:center;margin-top:4px">
+        <button id="popup-cancel-btn" class="btn btn-secondary" type="button" hidden>Cancelar</button>
+        <button id="popup-close-btn" class="btn btn-primary" type="button">OK</button>
+      </div>
     </div>
   </div>
 
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261216s"></script>
+  <script src="app.js?v=20261216t"></script>
 </body>
 </html>

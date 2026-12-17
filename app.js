@@ -120,28 +120,67 @@ function getMarginColorClass(margemDecimal) {
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
 
-// Pop-up de conclusao de tarefa
+// Pop-up de conclusao de tarefa e confirmacao (mesmo padrao visual)
+let popupConfirmResolver = null;
+
 function showPopup(title, message, isError = false) {
   const overlay = document.getElementById("app-popup-overlay");
   const iconEl = document.getElementById("popup-icon");
   const titleEl = document.getElementById("popup-title");
   const msgEl = document.getElementById("popup-message");
+  const cancelBtn = document.getElementById("popup-cancel-btn");
+  const okBtn = document.getElementById("popup-close-btn");
   if (!overlay) return;
 
+  popupConfirmResolver = null;
   iconEl.textContent = isError ? "!" : "✓";
   iconEl.classList.toggle("error", isError);
   titleEl.textContent = title;
   msgEl.textContent = message;
+  if (cancelBtn) cancelBtn.hidden = true;
+  if (okBtn) okBtn.textContent = "OK";
   overlay.hidden = false;
 }
 
-document.getElementById("popup-close-btn").addEventListener("click", () => {
+function showConfirmPopup(title, message, confirmLabel = "Confirmar") {
+  return new Promise(resolve => {
+    const overlay = document.getElementById("app-popup-overlay");
+    const iconEl = document.getElementById("popup-icon");
+    const titleEl = document.getElementById("popup-title");
+    const msgEl = document.getElementById("popup-message");
+    const cancelBtn = document.getElementById("popup-cancel-btn");
+    const okBtn = document.getElementById("popup-close-btn");
+    if (!overlay) {
+      resolve(true);
+      return;
+    }
+
+    popupConfirmResolver = resolve;
+    iconEl.textContent = "?";
+    iconEl.classList.remove("error");
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    if (cancelBtn) cancelBtn.hidden = false;
+    if (okBtn) okBtn.textContent = confirmLabel;
+    overlay.hidden = false;
+  });
+}
+
+function closePopupWithResult(result) {
   document.getElementById("app-popup-overlay").hidden = true;
-});
+  if (popupConfirmResolver) {
+    const fn = popupConfirmResolver;
+    popupConfirmResolver = null;
+    fn(result);
+  }
+}
+
+document.getElementById("popup-close-btn").addEventListener("click", () => closePopupWithResult(true));
+document.getElementById("popup-cancel-btn")?.addEventListener("click", () => closePopupWithResult(false));
 
 document.getElementById("app-popup-overlay").addEventListener("click", e => {
   if (e.target.id === "app-popup-overlay") {
-    e.target.hidden = true;
+    closePopupWithResult(false);
   }
 });
 
@@ -1887,7 +1926,7 @@ document.getElementById("btn-clear-data").addEventListener("click", () => {
 
 document.getElementById("btn-clear-sheet").addEventListener("click", async () => {
   const sheet = state.activeMonth || "Dez26";
-  if (!confirm(`Tem certeza que deseja ZERAR todos os pedidos da aba "${sheet}" na planilha Google? (As fórmulas, checkboxes e tabela de custos serão preservados.)`)) {
+  if (!(await showConfirmPopup("Zerar aba na planilha?", `Tem certeza que deseja ZERAR todos os pedidos da aba "${sheet}" na planilha Google? (As fórmulas, checkboxes e tabela de custos serão preservados.)`, "Sim, zerar"))) {
     return;
   }
   if (!state.gasUrl) return;
@@ -2006,7 +2045,7 @@ document.getElementById("btn-detail-clear-platform").addEventListener("click", a
     showPopup("Aviso", "URL do Apps Script não configurada.", true);
     return;
   }
-  const ok = confirm(`Deseja zerar todos os pedidos de "${plat}" na aba "${state.activeMonth}" da planilha Google?\n\nAs outras plataformas e fórmulas da planilha serão preservadas.`);
+  const ok = await showConfirmPopup(`Zerar ${plat}?`, `Deseja zerar todos os pedidos de "${plat}" na aba "${state.activeMonth}" da planilha Google? As outras plataformas e fórmulas da planilha serão preservadas.`, "Sim, zerar");
   if (!ok) return;
 
   setSaveToast("saving", `Zerando pedidos de ${plat} na aba ${state.activeMonth}...`, 40);
@@ -3215,7 +3254,7 @@ document.getElementById("btn-replay-logs")?.addEventListener("click", async () =
     showPopup("Aviso", "URL do Apps Script não configurada.", true);
     return;
   }
-  const ok = confirm(`Deseja reaplicar todas as alterações registradas na aba "R" referentes ao mês "${state.activeMonth}"?\n\nCada pedido encontrado na aba "${state.activeMonth}" receberá novamente o Dado Posterior em ordem cronológica.`);
+  const ok = await showConfirmPopup("Reaplicar alterações?", `Deseja reaplicar todas as alterações registradas na aba "R" referentes ao mês "${state.activeMonth}"? Cada pedido encontrado receberá novamente o Dado Posterior em ordem cronológica.`, "Reaplicar");
   if (!ok) return;
 
   setSaveToast("saving", `Reaplicando alterações da aba R em ${state.activeMonth}...`, 40);
@@ -3264,7 +3303,7 @@ document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", 
     showPopup("Tudo certo", "Nenhum pedido sem SKU foi encontrado na planilha do UpSeller.");
     return;
   }
-  const ok = confirm(`Encontrados ${missing.length} pedido(s) sem SKU que possuem SKU (Armazém) no UpSeller.\n\nDeseja atualizar todos eles direto na aba "${state.activeMonth}" da planilha Google?`);
+  const ok = await showConfirmPopup("Preencher SKUs com UpSeller?", `Encontrados ${missing.length} pedido(s) sem SKU que possuem SKU (Armazém) no UpSeller. Deseja atualizar todos eles direto na aba "${state.activeMonth}" da planilha Google?`, "Atualizar SKUs");
   if (!ok) return;
 
   let updated = 0;
@@ -3558,7 +3597,7 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
         appendLog(`[Devoluções Amazon] ${file.name}: ${totalAdded} reembolso(s) carregado(s).`);
 
         if (toUpdate.length > 0 && state.gasUrl) {
-          const ok = confirm(`Encontrados ${toUpdate.length} pedido(s) Amazon já gravados na aba "${state.activeMonth}" que têm estorno de tarifa.\n\nDeseja corrigir o Recebido deles automaticamente na planilha Google agora?`);
+          const ok = await showConfirmPopup("Corrigir Recebido (Amazon)?", `Encontrados ${toUpdate.length} pedido(s) Amazon já gravados na aba "${state.activeMonth}" que têm reembolso/estorno de tarifa. Deseja corrigir o Recebido deles automaticamente na planilha Google agora?`, "Sim, corrigir");
           if (ok) {
             for (let i = 0; i < toUpdate.length; i++) {
               const { order, newRec } = toUpdate[i];
@@ -3724,8 +3763,8 @@ document.getElementById("returns-tbody")?.addEventListener("click", e => {
 });
 document.querySelector('[data-tab="returns"]')?.addEventListener("click", renderReturnsPage);
 
-document.getElementById("btn-clear-returns")?.addEventListener("click", () => {
-  if (!confirm("Deseja limpar todas as devoluções carregadas da memória?")) return;
+document.getElementById("btn-clear-returns")?.addEventListener("click", async () => {
+  if (!(await showConfirmPopup("Limpar devoluções?", "Deseja limpar todas as devoluções carregadas da memória?", "Sim, limpar"))) return;
   state.returnsMap = {};
   saveToLocalStorage();
   const statusEl = document.getElementById("status-returns");
@@ -3913,9 +3952,9 @@ function renderChecklistPage() {
 }
 
 document.querySelector('[data-tab="checklist"]')?.addEventListener("click", renderChecklistPage);
-document.getElementById("btn-clear-checklist")?.addEventListener("click", () => {
+document.getElementById("btn-clear-checklist")?.addEventListener("click", async () => {
   const m = state.activeMonth || "Dez26";
-  if (!confirm(`Limpar o checklist de importações do mês "${m}"?`)) return;
+  if (!(await showConfirmPopup("Limpar Checklist?", `Limpar o checklist de importações do mês "${m}"?`, "Sim, limpar"))) return;
   delete state.importChecklist[m];
   saveToLocalStorage();
   renderChecklistPage();
