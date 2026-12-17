@@ -119,6 +119,9 @@ const state = {
   hiddenHomeCols: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_home_hidden_cols_v1") || "[]"); } catch { return []; }
   })(),
+  shopeeAceleraMap: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_shopee_acelera_v1") || "{}"); } catch { return {}; }
+  })(),
   processedOrders: [],
   usingDemo: true
 };
@@ -2652,7 +2655,11 @@ function renderDetailOrdersTable(allOrders) {
             const tip = `Envio Próprio | Recebido original: ${formatBRL(origRec)} | Frete pago (Note): ${formatBRL(frete)}`;
             truckBadge = `<span class="truck-badge" title="${tip}"><span class="truck-icon">🚚</span></span>`;
           }
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          const acelInfo = state.shopeeAceleraMap ? state.shopeeAceleraMap[o.pedido] : null;
+          const acelBadge = acelInfo
+            ? `<span class="acelera-badge" title="Shopee Acelera | Taxa de serviço: ${formatBRL(acelInfo.taxaServico || 0)} | Recebido real: ${formatBRL(acelInfo.valorRecebido || o.recebido)}">$</span>`
+            : "";
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
@@ -4837,8 +4844,14 @@ async function handleShopeeAceleraFiles(fileList, statusEl) {
   let totalDiff = 0;
 
   state.processedOrders.forEach(o => {
-    const entry = aceleraMap[String(o.pedido || "").trim()];
+    const pedKey = String(o.pedido || "").trim();
+    const entry = aceleraMap[pedKey];
     if (!entry) return;
+    if (!state.shopeeAceleraMap) state.shopeeAceleraMap = {};
+    state.shopeeAceleraMap[pedKey] = {
+      valorRecebido: entry.valorRecebido,
+      taxaServico: entry.taxaServico
+    };
     if (Math.abs((Number(o.recebido) || 0) - entry.valorRecebido) < 0.009) return;
 
     totalDiff += ((Number(o.recebido) || 0) - entry.valorRecebido);
@@ -4855,7 +4868,8 @@ async function handleShopeeAceleraFiles(fileList, statusEl) {
     updatedCount++;
   });
 
-  if (updatedCount > 0) {
+  try { localStorage.setItem("jbc_shopee_acelera_v1", JSON.stringify(state.shopeeAceleraMap || {})); } catch {}
+  if (updatedCount > 0 || totalRowsParsed > 0) {
     saveToLocalStorage();
     refreshUI();
     if (state.activePlatform) renderPlatformDetail();
