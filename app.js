@@ -43,9 +43,12 @@ const DEFAULT_COLUMNS = [
   { key: "name", label: "Plataforma", type: "text" },
   { key: "qtd", label: "Qtd", type: "number" },
   { key: "faturamento", label: "Faturamento", type: "currency" },
+  { key: "taxas", label: "Taxas", type: "currency" },
   { key: "recebido", label: "Recebido", type: "currency" },
-  { key: "descontos", label: "Descontos", type: "currency" },
+  { key: "custo", label: "Custo", type: "currency" },
   { key: "lucroBruto", label: "Lucro Bruto", type: "currency" },
+  { key: "descontos", label: "Imposto", type: "currency" },
+  { key: "custosOp", label: "Custos Operacionais", type: "currency" },
   { key: "comissao", label: "Comissão", type: "currency" },
   { key: "lucroLiq", label: "Lucro Líquido", type: "currency" },
   { key: "margem", label: "Margem", type: "percent" }
@@ -107,6 +110,9 @@ const state = {
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   qtySuggestionDismissed: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_qty_dismissed_v1") || "{}"); } catch { return {}; }
+  })(),
+  hiddenHomeCols: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_home_hidden_cols_v1") || "[]"); } catch { return []; }
   })(),
   processedOrders: [],
   usingDemo: true
@@ -265,8 +271,11 @@ function buildSummaryFromOrders(orders) {
       name: p.name,
       faturamento: 0,
       fatEfetivado: 0,
-      descontos: 0,
+      taxas: 0,
       recebido: 0,
+      custo: 0,
+      descontos: 0,
+      custosOp: 0,
       lucroBruto: 0,
       comissao: 0,
       lucroLiq: 0,
@@ -285,8 +294,10 @@ function buildSummaryFromOrders(orders) {
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
     const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
 
-    // Custo logistico (Entrega Local + Retirada Fabrica) embutido proporcionalmente no custo do produto
-    const custoPedido = (Number(o.custoUnit || 0) || 0) * (Number(o.unid || 1) || 1);
+    // Custo dos produtos e Custo logistico (Entrega Local + Retirada Fabrica)
+    const skuK = String(o.produto || "").trim().toLowerCase();
+    const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
+    const custoPedido = unitC * (Number(o.unid || 1) || 1);
     const custoLog = isCanceled ? 0 : custoPedido * logisticsRate;
     const lbAjustado = Number(o.lucroBruto || 0) - custoLog;
     const comAjustada = lbAjustado < 0 ? lbAjustado : lbAjustado * 0.25;
@@ -295,16 +306,20 @@ function buildSummaryFromOrders(orders) {
     row.faturamento += preco;
     if (!isCanceled && preco > 0) row.fatEfetivado += preco;
     row.recebido += rec;
+    row.custo += custoPedido;
+    row.custosOp += custoLog;
     row.lucroBruto += lbAjustado;
     row.comissao += comAjustada;
     row.lucroLiq += llAjustado;
     row.qtd += o.unid;
   });
 
-  // Descontos na tela inicial = Imposto proporcional ao Faturamento Efetivado (sem cancelamentos)
+  // Taxas = Faturamento - Recebido | Imposto (descontos) = Imposto proporcional ao Faturamento Efetivado
   const rows = state.platforms.map(p => map[p.name]);
   rows.forEach(r => {
+    r.taxas = Math.max(0, r.faturamento - r.recebido);
     r.descontos = Number((r.fatEfetivado * taxRate).toFixed(2));
+    r.custosOp = Number(r.custosOp.toFixed(2));
   });
 
   return rows;
@@ -337,7 +352,17 @@ function renderMarketplacesTable(summaryRows) {
 
   const colDefMap = {};
   DEFAULT_COLUMNS.forEach(c => { colDefMap[c.key] = c; });
-  const orderedCols = state.columnOrder.map(k => colDefMap[k]).filter(Boolean);
+  // Garante que novas colunas (taxas, custo, custosOp) entrem na ordem padrao caso nao existam no localStorage antigo
+  if (!state.columnOrder.includes("taxas") || !state.columnOrder.includes("custo") || !state.columnOrder.includes("custosOp")) {
+    state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+  }
+  const hiddenSet = new Set(state.hiddenHomeCols || []);
+  const orderedCols = state.columnOrder
+    .map(k => colDefMap[k])
+    .filter(c => c && (c.key === "name" || !hiddenSet.has(c.key)));
+  const titleTh = document.getElementById("marketplaces-title-th");
+  if (titleTh) titleTh.colSpan = Math.max(1, orderedCols.length);
+  renderHomeColumnMenu();
 
   // Renderiza cabecalho arrastavel e clicavel para ordenar
   theadRow.innerHTML = "";
@@ -406,8 +431,11 @@ function renderMarketplacesTable(summaryRows) {
 
   const totals = {
     faturamento: 0,
-    descontos: 0,
+    taxas: 0,
     recebido: 0,
+    custo: 0,
+    descontos: 0,
+    custosOp: 0,
     lucroBruto: 0,
     comissao: 0,
     lucroLiq: 0,
@@ -415,15 +443,21 @@ function renderMarketplacesTable(summaryRows) {
   };
 
   const enriched = summaryRows.map(row => {
+    const taxas = row.taxas !== undefined ? row.taxas : Math.max(0, (row.faturamento || 0) - (row.recebido || 0));
+    const custo = row.custo || 0;
+    const custosOp = row.custosOp || 0;
     const margem = row.faturamento > 0 ? row.lucroLiq / row.faturamento : 0;
     totals.faturamento += row.faturamento;
-    totals.descontos += row.descontos;
+    totals.taxas += taxas;
     totals.recebido += row.recebido;
+    totals.custo += custo;
+    totals.descontos += row.descontos;
+    totals.custosOp += custosOp;
     totals.lucroBruto += row.lucroBruto;
     totals.comissao += row.comissao;
     totals.lucroLiq += row.lucroLiq;
     totals.qtd += row.qtd;
-    return { ...row, margem };
+    return { ...row, taxas, custo, custosOp, margem };
   });
 
   // Ordenacao por maior / menor
@@ -455,8 +489,18 @@ function renderMarketplacesTable(summaryRows) {
         if (col.key === "faturamento") {
           return `<td>${formatBRL(row.faturamento)}</td>`;
         }
+        if (col.key === "taxas") {
+          const pct = row.faturamento > 0 ? (row.taxas / row.faturamento) * 100 : 0;
+          return `<td>${formatBRL(row.taxas)} <span style="opacity:0.7;font-size:11px">(${pct.toFixed(1).replace(".", ",")}%)</span></td>`;
+        }
+        if (col.key === "custo") {
+          return `<td>${formatBRL(row.custo)}</td>`;
+        }
         if (col.key === "descontos") {
           return `<td>${formatBRL(row.descontos, true)}</td>`;
+        }
+        if (col.key === "custosOp") {
+          return `<td>${formatBRL(row.custosOp, true)}</td>`;
         }
         if (col.key === "recebido") {
           return `<td>${formatBRL(row.recebido)}</td>`;
@@ -487,7 +531,13 @@ function renderMarketplacesTable(summaryRows) {
       if (col.key === "name") return `<td>TOTAL</td>`;
       if (col.key === "margem") return `<td>${formatPct(totalMargem)}</td>`;
       if (col.key === "faturamento") return `<td>${formatBRL(totals.faturamento)}</td>`;
+      if (col.key === "taxas") {
+        const totTaxPct = totals.faturamento > 0 ? (totals.taxas / totals.faturamento) * 100 : 0;
+        return `<td>${formatBRL(totals.taxas)} <span style="opacity:0.8;font-size:11px">(${totTaxPct.toFixed(1).replace(".", ",")}%)</span></td>`;
+      }
+      if (col.key === "custo") return `<td>${formatBRL(totals.custo)}</td>`;
       if (col.key === "descontos") return `<td>${formatBRL(totals.descontos)}</td>`;
+      if (col.key === "custosOp") return `<td>${formatBRL(totals.custosOp)}</td>`;
       if (col.key === "recebido") return `<td>${formatBRL(totals.recebido)}</td>`;
       if (col.key === "lucroBruto") return `<td>${formatBRL(totals.lucroBruto)}</td>`;
       if (col.key === "comissao") return `<td>${formatBRL(totals.comissao)}</td>`;
@@ -4613,6 +4663,47 @@ document.addEventListener("click", e => {
       saveQtyDismissed();
       renderPlatformDetail();
     }
+  }
+});
+
+function renderHomeColumnMenu() {
+  const menu = document.getElementById("home-col-menu");
+  if (!menu) return;
+  const hiddenSet = new Set(state.hiddenHomeCols || []);
+  menu.innerHTML = DEFAULT_COLUMNS.filter(c => c.key !== "name").map(c => {
+    const checked = !hiddenSet.has(c.key);
+    return `<label class="col-picker-item">
+      <input type="checkbox" data-home-col="${c.key}" ${checked ? "checked" : ""} />
+      <span>${c.label}</span>
+    </label>`;
+  }).join("");
+}
+
+document.getElementById("btn-home-columns")?.addEventListener("click", e => {
+  e.stopPropagation();
+  const menu = document.getElementById("home-col-menu");
+  if (!menu) return;
+  renderHomeColumnMenu();
+  menu.hidden = !menu.hidden;
+});
+
+document.getElementById("home-col-menu")?.addEventListener("change", e => {
+  const cb = e.target.closest("input[data-home-col]");
+  if (!cb) return;
+  const key = cb.dataset.homeCol;
+  const set = new Set(state.hiddenHomeCols || []);
+  if (cb.checked) set.delete(key);
+  else set.add(key);
+  state.hiddenHomeCols = Array.from(set);
+  try { localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify(state.hiddenHomeCols)); } catch {}
+  refreshUI();
+});
+
+document.addEventListener("click", e => {
+  const menu = document.getElementById("home-col-menu");
+  const btn = document.getElementById("btn-home-columns");
+  if (menu && !menu.hidden && !menu.contains(e.target) && e.target !== btn) {
+    menu.hidden = true;
   }
 });
 

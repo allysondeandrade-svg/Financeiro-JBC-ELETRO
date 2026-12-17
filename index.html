@@ -80,6 +80,10 @@
         <span class="legend-pill margin-green">até 19,99%: Verde</span>
         <span class="legend-pill margin-blue">&ge; 20%: Azul</span>
         <span class="legend-hint">Dica: arraste os cabeçalhos para mudar a ordem das colunas ou clique para ordenar (maior/menor).</span>
+        <div class="col-picker-wrap" style="margin-left:auto">
+          <button type="button" class="btn-outline" id="btn-home-columns">⚙ Colunas</button>
+          <div class="col-picker-menu" id="home-col-menu" hidden></div>
+        </div>
       </div>
 
       <div class="table-card">
@@ -87,7 +91,7 @@
           <table class="marketplaces-table" id="marketplaces-table">
             <thead>
               <tr class="title-row">
-                <th colspan="9">MARKETPLACES</th>
+                <th colspan="12" id="marketplaces-title-th">MARKETPLACES</th>
               </tr>
               <tr class="header-row" id="marketplaces-thead-row">
                 <!-- Preenchido dinamicamente via app.js (arrastavel e ordenavel) -->
@@ -761,6 +765,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261217f"></script>
+  <script src="app.js?v=20261217g"></script>
 </body>
 </html>
