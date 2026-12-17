@@ -836,7 +836,23 @@ async function handleBulkFiles(fileList) {
         continue;
       }
 
-      // 1.7) Verifica se e Planilha de Devolucao Shopee (Status da Devolucao / Reembolso + Motivo da Devolucao)
+      // 1.7) Verifica se e Planilha de Devolucao Mercado Livre (Fluxo + order_id + operation_status)
+      const mlRetHeader = findHeaderRow(firstSheetRows, ["fluxo", "orderid"]);
+      if (mlRetHeader) {
+        const count = parseMlReturnsFromRows(firstSheetRows, mlRetHeader, file.name);
+        state.bulkQueue.push({
+          id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          type: "sales",
+          platform: "Devoluções ML",
+          rows: [],
+          count
+        });
+        appendLog(`[Massa] ${file.name} -> Devoluções Mercado Livre carregadas (${count} pedidos).`);
+        continue;
+      }
+
+      // 1.75) Verifica se e Planilha de Devolucao Shopee (Status da Devolucao / Reembolso + Motivo da Devolucao)
       const retHeader = findHeaderRow(firstSheetRows, ["iddopedido", "statusdadevolucao"]);
       if (retHeader) {
         const count = parseReturnsFromRows(firstSheetRows, retHeader, file.name);
@@ -3279,6 +3295,121 @@ function renderReturnBadgeHtml(ret) {
   return `<span class="return-badge ${info.cls}" title="${tip}">${info.icon}</span>`;
 }
 
+const ML_REASON_TRANSLATIONS = {
+  repentant_buyer: "Comprador arrependido",
+  undelivered_repentant_buyer: "Comprador arrependido (não entregue)",
+  different_than_published: "Diferente do anunciado",
+  purchase_wrong_item: "Comprou item errado",
+  other_cancellation_wrong_product: "Cancelamento — produto errado",
+  delivery_date_not_met: "Prazo de entrega não cumprido",
+  other_delivery_timing_reason: "Motivo de prazo de entrega",
+  damaged_product: "Produto danificado",
+  missing_parts: "Peças faltando",
+  defective_product: "Produto com defeito"
+};
+
+function translateMlReason(raw) {
+  const key = String(raw || "").trim().toLowerCase();
+  if (!key) return "";
+  return ML_REASON_TRANSLATIONS[key] || raw;
+}
+
+function parseMlReturnsFromRows(rows, headerInfo, fileName) {
+  const h = headerInfo.headers;
+  const idxFlow = colIndexByHeader(h, ["fluxo", "flow"]);
+  const idxOrder = colIndexByHeader(h, ["iddopedidoorderid", "orderid"]);
+  const idxExtRef = colIndexByHeader(h, ["referenciaexternadatransacao", "externalreference"]);
+  const idxReason = colIndexByHeader(h, ["motivodetalhado", "reasondetail"]);
+  const idxStatus = colIndexByHeader(h, ["statusstatus", "status"]);
+  const idxStatusDetail = colIndexByHeader(h, ["detalhedostatus", "statusdetail"]);
+  const idxDecision = colIndexByHeader(h, ["decisaoaplicadaa", "resolutionappliedto"]);
+  const idxAmount = colIndexByHeader(h, ["valoramount", "amount"]);
+  const idxOpAmount = colIndexByHeader(h, ["valordatransacao", "operationamount"]);
+  const idxOpStatus = colIndexByHeader(h, ["statusdatransacao", "operationstatus"]);
+  const plat = detectPlatformFromFilename(fileName) || "Mercado Livre JBC";
+
+  // Agrupa linhas claim + refund pelo mesmo order_id
+  const grouped = {};
+  for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
+    const row = rows[r];
+    const ped = cleanOrderId(row[idxOrder !== -1 ? idxOrder : (idxExtRef !== -1 ? idxExtRef : 21)]);
+    if (!ped) continue;
+    const flow = String(row[idxFlow !== -1 ? idxFlow : 0] || "").trim().toLowerCase();
+    const reason = idxReason !== -1 ? String(row[idxReason] || "").trim() : "";
+    const status = idxStatus !== -1 ? String(row[idxStatus] || "").trim().toLowerCase() : "";
+    const statusDetail = idxStatusDetail !== -1 ? String(row[idxStatusDetail] || "").trim() : "";
+    const decision = idxDecision !== -1 ? String(row[idxDecision] || "").trim().toLowerCase() : "";
+    const amount = idxAmount !== -1 ? parseNumber(row[idxAmount]) : 0;
+    const opAmount = idxOpAmount !== -1 ? parseNumber(row[idxOpAmount]) : 0;
+    const opStatus = idxOpStatus !== -1 ? String(row[idxOpStatus] || "").trim().toLowerCase() : "";
+
+    if (!grouped[ped]) {
+      grouped[ped] = {
+        pedido: ped,
+        plataforma: plat,
+        reason: "",
+        claimStatus: "",
+        decision: "",
+        opStatus: "",
+        statusDetail: "",
+        amount: 0,
+        opAmount: 0
+      };
+    }
+    const g = grouped[ped];
+    if (reason) g.reason = reason;
+    if (flow === "claim" && status) g.claimStatus = status;
+    if (decision) g.decision = decision;
+    if (opStatus) g.opStatus = opStatus;
+    if (statusDetail) g.statusDetail = statusDetail;
+    if (amount > 0) g.amount = amount;
+    if (opAmount > 0) g.opAmount = opAmount;
+  }
+
+  let count = 0;
+  Object.values(grouped).forEach(g => {
+    let mappedStatus = "Aprovada";
+    let solucao = g.statusDetail || "Reembolso Mercado Livre";
+
+    if (g.opStatus === "in_mediation" || g.claimStatus === "opened") {
+      mappedStatus = "Em devolução";
+      solucao = "Em mediação / aberto";
+    } else if (g.opStatus === "refunded" || g.decision === "complainant") {
+      mappedStatus = "Aprovada";
+      solucao = g.statusDetail === "bpp_refunded" ? "Reembolso (BPP)" : "Reembolso ao comprador";
+    } else if (g.claimStatus === "closed" && g.opStatus === "approved") {
+      if (g.decision === "respondent") {
+        mappedStatus = "Disputa aprovada";
+        solucao = "Decisão favorável ao vendedor";
+      } else {
+        mappedStatus = "Solicitação cancelada pelo comprador";
+        solucao = "Reclamação encerrada sem reembolso";
+      }
+    }
+
+    state.returnsMap[g.pedido] = {
+      pedido: g.pedido,
+      plataforma: g.plataforma,
+      status: mappedStatus,
+      solucao,
+      motivo: translateMlReason(g.reason) || (g.statusDetail ? `Reembolso (${g.statusDetail})` : "Reembolso Mercado Livre"),
+      sku: "",
+      valorPlanilha: g.amount > 0 ? -Math.abs(g.amount) : (g.opAmount || 0)
+    };
+    count++;
+  });
+
+  saveToLocalStorage();
+  const statusEl = document.getElementById("status-returns");
+  if (statusEl) {
+    statusEl.textContent = `Devoluções salvas: ${Object.keys(state.returnsMap).length} pedido(s) indexado(s).`;
+    statusEl.classList.add("ok");
+  }
+  renderReturnsPage();
+  if (state.activePlatform) renderPlatformDetail();
+  return count;
+}
+
 function parseReturnsFromRows(rows, headerInfo, fileName) {
   const h = headerInfo.headers;
   const idxPed = colIndexByHeader(h, ["iddopedido"]);
@@ -3405,6 +3536,14 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
         continue;
       }
 
+      // Verifica se e planilha de Devolucoes do Mercado Livre (Fluxo + order_id)
+      const mlRetHeader = findHeaderRow(rows, ["fluxo", "orderid"]);
+      if (mlRetHeader) {
+        totalAdded += parseMlReturnsFromRows(rows, mlRetHeader, file.name);
+        appendLog(`[Devoluções ML] ${file.name} importada (${totalAdded} pedidos agrupados).`);
+        continue;
+      }
+
       const headerInfo = findHeaderRow(rows, ["iddopedido", "statusdadevolucao"]) || findHeaderRow(rows, ["iddopedido"]);
       if (!headerInfo) {
         throw new Error(`Cabeçalho 'ID do pedido' não encontrado em ${file.name}.`);
@@ -3460,11 +3599,22 @@ function renderReturnsPage() {
   setTxt("ret-kpi-emdev", cEmDev);
   setTxt("ret-kpi-cancelada", cCanc);
 
+  // Popula filtro de plataformas nas devolucoes preservando selecao atual
+  const platSelect = document.getElementById("filter-return-platform");
+  const prevPlat = platSelect ? platSelect.value : "";
+  if (platSelect) {
+    const plats = [...new Set(enriched.map(r => r.plataforma).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    platSelect.innerHTML = `<option value="">Todas as Plataformas</option>` + plats.map(p => `<option value="${p}">${p}</option>`).join("");
+    if (plats.includes(prevPlat)) platSelect.value = prevPlat;
+  }
+
   const q = (document.getElementById("search-returns")?.value || "").trim().toLowerCase();
+  const platFilter = platSelect ? platSelect.value : "";
   const statusFilter = document.getElementById("filter-return-status")?.value || "";
   const presenceFilter = document.getElementById("filter-return-presence")?.value || "";
 
   const filtered = enriched.filter(r => {
+    if (platFilter && r.plataforma !== platFilter) return false;
     if (statusFilter && r.badgeInfo.key !== statusFilter) return false;
     if (presenceFilter === "in_orders" && !r.inOrders) return false;
     if (presenceFilter === "only_returns" && r.inOrders) return false;
@@ -3483,7 +3633,7 @@ function renderReturnsPage() {
   tbody.innerHTML = filtered.map(r => `
     <tr>
       <td>${renderReturnBadgeHtml(r)}</td>
-      <td><code>${r.pedido}</code></td>
+      <td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>
       <td>${r.plataforma}</td>
       <td><strong>${r.sku}</strong></td>
       <td>${r.status || "-"}</td>
@@ -3495,9 +3645,18 @@ function renderReturnsPage() {
   `).join("");
 }
 
-["search-returns", "filter-return-status", "filter-return-presence"].forEach(id => {
+["search-returns", "filter-return-platform", "filter-return-status", "filter-return-presence"].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.tagName === "INPUT" ? "input" : "change", renderReturnsPage);
+});
+document.getElementById("returns-tbody")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-copy-pedido]");
+  if (!btn) return;
+  const ped = btn.dataset.copyPedido;
+  if (!ped) return;
+  navigator.clipboard.writeText(ped).then(() => {
+    setSaveToast("saved", `Pedido ${ped} copiado!`);
+  }).catch(() => {});
 });
 document.querySelector('[data-tab="returns"]')?.addEventListener("click", renderReturnsPage);
 

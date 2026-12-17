@@ -107,3 +107,30 @@ Documento de referência com as regras de importação, cruzamento (`PROCV`) e c
   - `Magalu JBC`, `Magalu Jeremias` (tons de azul)
 - **Colunas da tabela resumo:** `Plataforma | Margem | Faturamento | Descontos | Recebido | Lucro Bruto | Comissão | Lucro Líquido | Qtd`
 - **Hospedagem:** GitHub Pages no repositório `https://github.com/allysondeandrade-svg/Financeiro-JBC-ELETRO` (branch `main`), com `git push` a cada nova alteração.
+
+
+---
+
+## 7. Regras de Importação por Plataforma (Atualizado)
+
+- **Oquesobra (`ExportacaoDeVendasOquesobra`):**
+  - Chave: `CÓD. DO PEDIDO` → puxa `SKU PRODUTO` (1ª prioridade de SKU), `LOJA` e `LIQ MKT P.`.
+- **UpSeller (`Export_Order...`):**
+  - Chave: `Nº de Pedido da Plataforma` → puxa `Método de Envio` (Entrega) e `SKU (Armazém)` (2ª prioridade de SKU).
+- **Shopee (Income):**
+  - Filtra `Ver = Sku`; `Preço do produto` → Preço, `Quantia total lançada (R$)` → Recebido, `Nome da Transportadora` → Entrega, `ID do pedido` → Pedido.
+- **Amazon:**
+  - `Custo total do produto` → Preço, `ID do pedido` → Pedido, `Status da transação` → Situação; `Recebido` vem de `LIQ MKT P.` (Oquesobra) + estorno de `Tarifas da Amazon` quando houver `Tipo de transação = Reembolso`; `Entrega` vem do UpSeller.
+- **Mercado Livre:**
+  - Filtra `DESCRIPTION = payment` e `ITEM_ID` não vazio; `GROSS_AMOUNT` → Preço, `ORDER_ID` → Pedido; `Recebido` vem de `LIQ MKT P.` (Oquesobra); `Entrega` vem do UpSeller; `PRODUCT_SKU` é 3ª prioridade de SKU (marcado com `!` azul se fora da Coluna S).
+
+## 8. Regras de Devoluções e Auditoria (Aba `R`)
+
+- **Shopee Devoluções:** `ID do pedido` (chave), `Status da Devolução / Reembolso`, `Solução para Retorno e Reembolso`, `Motivo da Devolução`.
+- **Amazon Reembolsos:** `Tipo de transação = Reembolso` → soma `Tarifas da Amazon` ao `Recebido` negativo e marca como `Aprovada` (`!` amarelo).
+- **Mercado Livre Devoluções:** agrupa `claim` + `refund` por `ID do pedido (order_id)`, traduz `Motivo detalhado (reason_detail)` e mapeia para os 4 selos:
+  - `Aprovada` → `!` amarelo
+  - `Solicitação cancelada pelo comprador` → `👍` roxo
+  - `Disputa aprovada` → `👍` verde
+  - `Em devolução` → `↩` amarelo
+- **Aba `R` (Registros):** registra automaticamente na planilha toda edição manual (`ID`, `Data/Hora` com segundos, `Mês`, `Plataforma`, `Pedido`, `Coluna`, `Dado Anterior`, `Dado Posterior`, `Anotação`) com botão para reaplicar alterações após zerar a planilha.
