@@ -102,6 +102,8 @@ const state = {
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
   importChecklist: {}, // { [month]: { _oquesobra, _upseller, [platform]: { sales, returns } } }
+  noteData: { notes: [], envioProprioMap: {} },
+  envioProprioApplied: {}, // { [pedido]: { originalRecebido, fretePago } }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
   processedOrders: [],
   usingDemo: true
@@ -1266,6 +1268,14 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       }
     }
 
+    // Se houver Envio Proprio na aba Note para este pedido, subtrai o frete do recebido
+    const epInfo = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap[r.pedido] : null;
+    if (epInfo && epInfo.valor > 0) {
+      const origRec = recebido;
+      recebido = Number((recebido - epInfo.valor).toFixed(2));
+      state.envioProprioApplied[r.pedido] = { originalRecebido: origRec, fretePago: epInfo.valor };
+    }
+
     const isDup = counts[r.pedido] >= 2 || state.existingOrders.has(r.pedido);
     if (isDup) dupCount++;
 
@@ -1583,6 +1593,7 @@ function saveToLocalStorage() {
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
   safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
+  safeSet("jbc_envio_proprio_applied", JSON.stringify(state.envioProprioApplied));
   safeSet("jbc_platform_sku_hints", JSON.stringify(state.platformSkuHints));
   safeSet("jbc_gas_url", state.gasUrl);
   safeSet("jbc_processed_orders", JSON.stringify(state.processedOrders));
@@ -1684,6 +1695,11 @@ function loadFromLocalStorage() {
     if (savedChecklist) {
       const parsed = JSON.parse(savedChecklist);
       if (parsed && typeof parsed === "object") state.importChecklist = parsed;
+    }
+    const savedEp = localStorage.getItem("jbc_envio_proprio_applied");
+    if (savedEp) {
+      const parsed = JSON.parse(savedEp);
+      if (parsed && typeof parsed === "object") state.envioProprioApplied = parsed;
     }
     const savedPlatHints = localStorage.getItem("jbc_platform_sku_hints");
     if (savedPlatHints) {
@@ -2114,11 +2130,17 @@ async function loadOrdersFromGoogleSheet(silent = false) {
         _id: o.rowIndex ? `row_${o.rowIndex}` : `idx_${i}`
       };
     });
+    if (data.noteData) {
+      state.noteData = data.noteData;
+    }
     state.usingDemo = false;
     saveToLocalStorage();
     refreshUI();
     if (state.activePlatform) renderPlatformDetail();
     setSaveToast("saved", `${state.processedOrders.length} pedidos carregados da aba ${state.activeMonth}!`);
+    if (!silent) {
+      await offerApplyEnvioProprioToSheet();
+    }
   } catch (err) {
     setSaveToast("error", `Erro ao carregar: ${err.message}`);
   }
@@ -2459,7 +2481,16 @@ function renderDetailOrdersTable(allOrders) {
             ? `<span class="return-badge return-badge-red" title="Pedido duplicado (aparece mais de uma vez)">❐</span>`
             : "";
           const retBadge = renderReturnBadgeHtml(state.returnsMap[o.pedido]);
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          const epNote = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap[o.pedido] : null;
+          const epApplied = state.envioProprioApplied[o.pedido];
+          let truckBadge = "";
+          if (epNote || epApplied) {
+            const frete = epApplied ? epApplied.fretePago : (epNote ? epNote.valor : 0);
+            const origRec = epApplied ? epApplied.originalRecebido : (Number(o.recebido || 0) + frete);
+            const tip = `Envio Próprio | Recebido original: ${formatBRL(origRec)} | Frete pago (Note): ${formatBRL(frete)}`;
+            truckBadge = `<span class="truck-badge" title="${tip}"><span class="truck-icon">🚚</span></span>`;
+          }
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
@@ -2894,13 +2925,37 @@ const DISPUTE_REASONS = [
 
 function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   // 1. RESUMO MENSAL
-  const despFixa = DEFAULT_DESPESAS_FIXAS.reduce((a, b) => a + b.valor, 0);
-  const despPontual = 1779.90;
-  const retiradaFabrica = 178.00;
-  const entregaLocal = 1155.00;
-  const uberJonata = 100.00;
-  const prejuizoExtra = 212.00;
-  const juros = 1578.09;
+  const notesList = (state.noteData && Array.isArray(state.noteData.notes)) ? state.noteData.notes : [];
+  const hasNotes = notesList.length > 0;
+  let noteEntregaLocal = 0, noteDespPontual = 0, notePrejuizo = 0, noteDespFixa = 0, noteRetFab = 0, noteUber = 0, noteJuros = 0;
+  const noteM10ByPlat = {};
+  notesList.forEach(n => {
+    const nm = normalizeHeader(n.marcador || "");
+    const v = Number(n.valor) || 0;
+    if (nm.includes("entregalocal")) noteEntregaLocal += v;
+    else if (nm.includes("gastopontual") || nm.includes("despesapontual")) noteDespPontual += v;
+    else if (nm.includes("prejuizo")) notePrejuizo += v;
+    else if (nm.includes("despesafixa") || nm.includes("gastofixo")) noteDespFixa += v;
+    else if (nm.includes("retiradafabrica")) noteRetFab += v;
+    else if (nm.includes("uber")) noteUber += v;
+    else if (nm.includes("juros")) noteJuros += v;
+    else if (nm.includes("envioproprio") && !String(n.pedido || "").trim()) {
+      const pName = String(n.plataforma || "").trim();
+      if (pName && pName !== "-") {
+        if (!noteM10ByPlat[pName]) noteM10ByPlat[pName] = { pedidos: 0, valor: 0 };
+        noteM10ByPlat[pName].pedidos += 1;
+        noteM10ByPlat[pName].valor += v;
+      }
+    }
+  });
+
+  const despFixa = hasNotes && noteDespFixa > 0 ? noteDespFixa : DEFAULT_DESPESAS_FIXAS.reduce((a, b) => a + b.valor, 0);
+  const despPontual = hasNotes ? noteDespPontual : 1779.90;
+  const retiradaFabrica = hasNotes ? noteRetFab : 178.00;
+  const entregaLocal = hasNotes ? noteEntregaLocal : 1155.00;
+  const uberJonata = hasNotes ? noteUber : 100.00;
+  const prejuizoExtra = hasNotes ? notePrejuizo : 212.00;
+  const juros = hasNotes ? noteJuros : 1578.09;
 
   // Calcula dinamicamente se houver pedidos carregados
   const cancelamento = orders.length
@@ -3045,15 +3100,18 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
 
   const m10Body = DEFAULT_M10_TRAFEGO.map(r => {
     const st = styleMap[r.name] || { bg: "#374151", color: "#ffffff" };
-    totPedM10 += r.pedidos;
-    totM10 += r.m10;
+    const noteM10 = noteM10ByPlat[r.name];
+    const pedVal = hasNotes ? (noteM10 ? noteM10.pedidos : 0) : r.pedidos;
+    const m10Val = hasNotes ? (noteM10 ? noteM10.valor : 0) : r.m10;
+    totPedM10 += pedVal;
+    totM10 += m10Val;
     totTraf += r.trafego;
     totPrejM += r.prej;
     return `
       <tr>
         <td style="background:${st.bg};color:${st.color};font-weight:600">${r.name}</td>
-        <td class="exec-val">${r.pedidos}</td>
-        <td class="exec-val">${formatBRL(r.m10)}</td>
+        <td class="exec-val">${pedVal}</td>
+        <td class="exec-val">${formatBRL(m10Val)}</td>
         <td class="exec-val">${formatBRL(r.trafego)}</td>
         <td class="exec-val">${formatBRL(r.prej)}</td>
         <td class="exec-val"></td>
@@ -4122,6 +4180,59 @@ document.getElementById("file-detail-import")?.addEventListener("change", async 
 
   document.getElementById("btn-process")?.click();
 });
+
+// Aplica desconto de Envio Proprio (aba Note) nos pedidos ja gravados na planilha Google
+async function offerApplyEnvioProprioToSheet() {
+  const epMap = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap : {};
+  if (!state.gasUrl || !Object.keys(epMap).length) return;
+
+  const pending = [];
+  state.processedOrders.forEach(o => {
+    if (!o.pedido || !epMap[o.pedido] || state.envioProprioApplied[o.pedido]) return;
+    const frete = Number(epMap[o.pedido].valor) || 0;
+    if (frete <= 0) return;
+    const origRec = Number(o.recebido) || 0;
+    const newRec = Number((origRec - frete).toFixed(2));
+    pending.push({ order: o, origRec, frete, newRec });
+  });
+
+  if (!pending.length) return;
+
+  const ok = await showConfirmPopup(
+    "Envio Próprio encontrado na aba Note!",
+    `Encontrados ${pending.length} pedido(s) com Envio Próprio na aba "Note" que ainda não tiveram o frete descontado do Recebido na aba "${state.activeMonth}". Deseja descontar e gravar direto na planilha Google agora?`,
+    "Descontar agora"
+  );
+  if (!ok) return;
+
+  let updated = 0;
+  for (let i = 0; i < pending.length; i++) {
+    const { order, origRec, frete, newRec } = pending[i];
+    setSaveToast("saving", `Descontando Envio Próprio ${i + 1}/${pending.length}: ${order.pedido}...`, Math.round(((i + 1) / pending.length) * 100));
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "updateOrder",
+          sheet: state.activeMonth || "Dez26",
+          rowIndex: order.rowIndex || 0,
+          pedido: order.pedido,
+          changes: { recebido: newRec }
+        })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        state.envioProprioApplied[order.pedido] = { originalRecebido: origRec, fretePago: frete };
+        updated++;
+      }
+    } catch (_) {}
+  }
+
+  saveToLocalStorage();
+  setSaveToast("saved", `${updated} pedido(s) com Envio Próprio atualizados na aba ${state.activeMonth}!`, 100);
+  await loadOrdersFromGoogleSheet(true);
+}
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)

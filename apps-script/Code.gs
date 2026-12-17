@@ -216,6 +216,7 @@ function getOrdersData_(sheetName, pdvMonth) {
   // Anexa os pedidos do Facebook vindos da aba PDV (filtrados pelo mes, padrao Dezembro = 12)
   const pdvOrders = getPdvOrdersForFacebook_(ss, pdvMonth || 12);
   const allOrders = pdvOrders.concat(orders);
+  const noteData = getNoteData_(ss, Number(pdvMonth) || 12);
 
   return {
     ok: true,
@@ -224,8 +225,76 @@ function getOrdersData_(sheetName, pdvMonth) {
     pdvCount: pdvOrders.length,
     orders: allOrders,
     costMap: costMap,
-    skuList: skuList
+    skuList: skuList,
+    noteData: noteData
   };
+}
+
+function getNoteData_(ss, targetMonth) {
+  const sheet = ss.getSheetByName("Note");
+  if (!sheet) return { notes: [], envioProprioMap: {} };
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { notes: [], envioProprioMap: {} };
+
+  const rawValues = sheet.getRange(1, 1, lastRow, Math.min(sheet.getLastColumn(), 12)).getValues();
+  const dispValues = sheet.getRange(1, 1, lastRow, Math.min(sheet.getLastColumn(), 12)).getDisplayValues();
+  const h = rawValues[0].map(normalizeHeader_);
+  const idxData = h.indexOf("data");
+  const idxMarc = h.indexOf("marcador");
+  const idxPlat = h.indexOf("plataforma");
+  const idxSku = h.indexOf("sku");
+  const idxPed = h.indexOf("pedido");
+  const idxDesc = h.indexOf("descricao");
+  const idxVal = h.indexOf("valor");
+
+  const notes = [];
+  const envioProprioMap = {};
+
+  for (var r = 1; r < rawValues.length; r++) {
+    var marcador = idxMarc !== -1 ? String(dispValues[r][idxMarc] || "").trim() : "";
+    if (!marcador) continue;
+    var valRaw = idxVal !== -1 ? rawValues[r][idxVal] : 0;
+    var val = parseNum_(valRaw);
+    var ped = idxPed !== -1 ? String(dispValues[r][idxPed] || "").trim() : "";
+    var plat = idxPlat !== -1 ? String(dispValues[r][idxPlat] || "").trim() : "";
+    var sku = idxSku !== -1 ? String(dispValues[r][idxSku] || "").trim() : "";
+    var desc = idxDesc !== -1 ? String(dispValues[r][idxDesc] || "").trim() : "";
+    var dataDisp = idxData !== -1 ? String(dispValues[r][idxData] || "").trim() : "";
+    var dataRaw = idxData !== -1 ? rawValues[r][idxData] : "";
+
+    // Extrai mes (suporta Date, dd/mm e dd/mm/aaaa)
+    var rowMonth = 0;
+    if (dataRaw instanceof Date && !isNaN(dataRaw)) {
+      rowMonth = dataRaw.getMonth() + 1;
+    } else if (dataDisp) {
+      var mMatch = dataDisp.match(/^\d{1,2}[\/\-](\d{1,2})(?:[\/\-]\d{2,4})?/);
+      if (mMatch) rowMonth = Number(mMatch[1]);
+    }
+
+    var normMarc = normalizeHeader_(marcador);
+    // Indexa Envio Proprio por Pedido (mesmo que de mes anterior, para casar com pedidos liberados no mes)
+    if (normMarc.indexOf("envioproprio") !== -1 && ped && val > 0) {
+      envioProprioMap[ped] = {
+        valor: (envioProprioMap[ped] ? envioProprioMap[ped].valor : 0) + val,
+        data: dataDisp,
+        plataforma: plat
+      };
+    }
+
+    if (rowMonth === targetMonth) {
+      notes.push({
+        data: dataDisp,
+        marcador: marcador,
+        plataforma: plat,
+        sku: sku,
+        pedido: ped,
+        descricao: desc,
+        valor: val
+      });
+    }
+  }
+
+  return { notes: notes, envioProprioMap: envioProprioMap };
 }
 
 function updateOrderInSheet_(payload) {
