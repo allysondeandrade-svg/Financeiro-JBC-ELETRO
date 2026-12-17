@@ -3114,6 +3114,20 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   const lucroLiqFinal = totalLucroMkt - totalDespesas + disputaGanha + outros;
   const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
 
+  // Grava automaticamente os valores calculados a partir da aba Note direto na planilha Sheets (banco de dados)
+  if (hasNotes && state.gasUrl && !state.usingDemo) {
+    syncExpensesToSheetFromApp({
+      despesaPontual: despPontual,
+      retiradaFabrica: retiradaFabrica,
+      entregaLocal: entregaLocal,
+      prejuizo: prejuizoExtra,
+      juros: juros,
+      cancelamento: cancelamento,
+      disputaGanha: disputaGanha,
+      outros: outros
+    });
+  }
+
   const btnRow = (key, label) => `<button type="button" class="exec-detail-btn" data-expense-detail="${key}">${label}</button>`;
 
   document.getElementById("table-resumo-mensal").innerHTML = `
@@ -4706,6 +4720,20 @@ document.addEventListener("click", e => {
     menu.hidden = true;
   }
 });
+
+let _lastExpensesSyncSig = "";
+function syncExpensesToSheetFromApp(expenses) {
+  if (!state.gasUrl) return;
+  const sheet = state.activeMonth || "Dez26";
+  const sig = sheet + "|" + JSON.stringify(expenses);
+  if (sig === _lastExpensesSyncSig) return;
+  _lastExpensesSyncSig = sig;
+  fetch(state.gasUrl, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action: "syncExpenses", sheet, expenses })
+  }).catch(() => {});
+}
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)

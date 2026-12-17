@@ -800,6 +800,13 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    if (payload.action === "syncExpenses") {
+      const result = syncExpensesToSheet_(payload);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     const items = Array.isArray(payload.items) ? payload.items : [];
     const sheet = getOrCreatePlatformsSheet_();
     const lastRow = sheet.getLastRow();
@@ -830,6 +837,45 @@ function doPost(e) {
       .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+function syncExpensesToSheet_(payload) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheetName = payload.sheet || "Dez26";
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return { ok: false, error: "Aba não encontrada: " + sheetName };
+
+  const expenses = payload.expenses || {};
+  const labelMap = {
+    "despesapontual": expenses.despesaPontual,
+    "retiradafabrica": expenses.retiradaFabrica,
+    "entregalocal": expenses.entregaLocal,
+    "prejuizo": expenses.prejuizo,
+    "juros": expenses.juros,
+    "cancelamento": expenses.cancelamento,
+    "disputaganha": expenses.disputaGanha,
+    "outros": expenses.outros
+  };
+
+  const maxRows = Math.min(sheet.getLastRow() || 1, 60);
+  const maxCols = Math.min(sheet.getLastColumn() || 1, 26);
+  const vals = sheet.getRange(1, 1, maxRows, maxCols).getValues();
+  let updated = 0;
+
+  for (let r = 0; r < vals.length; r++) {
+    for (let c = 0; c < vals[r].length - 1; c++) {
+      const norm = normalizeHeader_(vals[r][c]);
+      if (norm && Object.prototype.hasOwnProperty.call(labelMap, norm)) {
+        const newVal = labelMap[norm];
+        if (typeof newVal === "number" && !isNaN(newVal)) {
+          sheet.getRange(r + 1, c + 2).setValue(Number(newVal.toFixed(2)));
+          updated++;
+        }
+      }
+    }
+  }
+
+  return { ok: true, sheet: sheetName, updated: updated };
 }
 
 // =========================================================
