@@ -3898,7 +3898,7 @@ function renderChecklistPage() {
 
     return `
       <tr>
-        <td style="background:${p.color};color:${p.textColor || "#fff"};font-weight:600">${p.name}</td>
+        <td style="background:${p.bg || "#334155"};color:${p.color || "#ffffff"};font-weight:600">${p.name}</td>
         <td>${salesStatus}</td>
         <td>${periodText}</td>
         <td>${nextText}</td>
