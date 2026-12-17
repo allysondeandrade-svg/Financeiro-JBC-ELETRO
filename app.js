@@ -98,6 +98,7 @@ const state = {
   upsellerMap: {},    // { cod_pedido: metodo_envio }
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
   upsellerQtyMap: {}, // { cod_pedido: quantidade }
+  upsellerPriceMap: {}, // { cod_pedido: valor_total_produtos }
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
   importChecklist: {}, // { [month]: { _oquesobra, _upseller, [platform]: { sales, returns } } }
@@ -592,9 +593,11 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
     const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
     const idxQtyUp = colIndexByHeader(h, ["quantidadedeprodutos", "qtd", "quantidade"]);
+    const idxValProd = colIndexByHeader(h, ["valortotaldeprodutos", "valortotaldosprodutos"]);
     state.upsellerMap = {};
     state.upsellerSkuMap = {};
     state.upsellerQtyMap = {};
+    state.upsellerPriceMap = {};
     let count = 0;
     let skuCount = 0;
     for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
@@ -612,11 +615,13 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
       const env = String(rows[r][idxEnv] || "").trim();
       const skuArm = idxSkuArm !== -1 ? String(rows[r][idxSkuArm] || "").trim() : "";
       const qtyUp = idxQtyUp !== -1 ? parseNumber(rows[r][idxQtyUp]) : 0;
+      const valProd = idxValProd !== -1 ? parseNumber(rows[r][idxValProd]) : 0;
 
       keys.forEach(k => {
         if (env) state.upsellerMap[k] = env;
         if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
         if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
+        if (valProd > 0 && !state.upsellerPriceMap[k]) state.upsellerPriceMap[k] = valProd;
       });
       if (env) count++;
       if (skuArm) skuCount++;
@@ -886,6 +891,7 @@ async function handleBulkFiles(fileList) {
             pedido,
             altPedido: packId && packId !== pedido ? packId : "",
             preco: parseNumber(row[idxGross]),
+            useUpsellerPrice: true,
             recebido: idxNet !== -1 ? parseNumber(row[idxNet]) : 0,
             useOquesobraLiq: true,
             fallbackSku: idxProdSku !== -1 ? String(row[idxProdSku] || "").trim() : "",
@@ -955,9 +961,11 @@ async function handleBulkFiles(fileList) {
         const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
         const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
         const idxQtyUp = colIndexByHeader(h, ["quantidadedeprodutos", "qtd", "quantidade"]);
+        const idxValProd = colIndexByHeader(h, ["valortotaldeprodutos", "valortotaldosprodutos"]);
         state.upsellerMap = {};
         state.upsellerSkuMap = {};
         state.upsellerQtyMap = {};
+        state.upsellerPriceMap = {};
         let count = 0;
         let skuCount = 0;
         for (let r = upsellerHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
@@ -974,10 +982,12 @@ async function handleBulkFiles(fileList) {
           const env = String(firstSheetRows[r][idxEnv] || "").trim();
           const skuArm = idxSkuArm !== -1 ? String(firstSheetRows[r][idxSkuArm] || "").trim() : "";
           const qtyUp = idxQtyUp !== -1 ? parseNumber(firstSheetRows[r][idxQtyUp]) : 0;
+          const valProd = idxValProd !== -1 ? parseNumber(firstSheetRows[r][idxValProd]) : 0;
           keys.forEach(k => {
             if (env) state.upsellerMap[k] = env;
             if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
             if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
+            if (valProd > 0 && !state.upsellerPriceMap[k]) state.upsellerPriceMap[k] = valProd;
           });
           if (env) count++;
           if (skuArm) skuCount++;
@@ -1272,8 +1282,12 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // Lucro Liq (I) = G - H
     const lucroLiq = lucroBruto - comissao;
 
+    // Para Mercado Livre, prioriza Valor Total de Produtos do UpSeller (evita frete/cupom no GROSS_AMOUNT)
+    const upPrice = state.upsellerPriceMap[r.pedido] || (r.altPedido ? state.upsellerPriceMap[r.altPedido] : 0) || 0;
+    const preco = (r.useUpsellerPrice && upPrice > 0) ? upPrice : r.preco;
+
     // Margem (N) = I / E
-    const margem = r.preco > 0 ? lucroLiq / r.preco : 0;
+    const margem = preco > 0 ? lucroLiq / preco : 0;
 
     // Se o pedido existir no UpSeller (por pedido ou PACK_ID) e a entrega vier vazia ou generica ("Amazon"), puxa o Metodo de Envio
     const upsellerEntrega = state.upsellerMap[r.pedido] || (r.altPedido ? state.upsellerMap[r.altPedido] : "") || "";
@@ -1285,7 +1299,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       unid,
       produto: sku || "(SKU não encontrado)",
       skuFromPlatform,
-      preco: r.preco,
+      preco,
       recebido,
       custoUnit,
       lucroBruto,
@@ -1555,6 +1569,7 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_upseller_qty_map", JSON.stringify(state.upsellerQtyMap));
+  safeSet("jbc_upseller_price_map", JSON.stringify(state.upsellerPriceMap));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
   safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
@@ -1631,6 +1646,11 @@ function loadFromLocalStorage() {
     if (savedUpsellerQty) {
       const parsed = JSON.parse(savedUpsellerQty);
       if (parsed && typeof parsed === "object") state.upsellerQtyMap = parsed;
+    }
+    const savedUpsellerPrice = localStorage.getItem("jbc_upseller_price_map");
+    if (savedUpsellerPrice) {
+      const parsed = JSON.parse(savedUpsellerPrice);
+      if (parsed && typeof parsed === "object") state.upsellerPriceMap = parsed;
     }
     const savedReturns = localStorage.getItem("jbc_returns_map");
     if (savedReturns) {
