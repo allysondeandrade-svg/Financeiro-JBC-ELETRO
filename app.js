@@ -587,9 +587,11 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     }
     const h = headerInfo.headers;
     const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
+    const idxSubPed = colIndexByHeader(h, ["ndosubpedido", "subpedido"]);
+    const idxPlatCol = colIndexByHeader(h, ["plataformas", "plataforma"]);
     const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
     const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
-    const idxQtyUp = colIndexByHeader(h, ["qtd", "quantidade", "quantidadedoproduto"]);
+    const idxQtyUp = colIndexByHeader(h, ["quantidadedeprodutos", "qtd", "quantidade"]);
     state.upsellerMap = {};
     state.upsellerSkuMap = {};
     state.upsellerQtyMap = {};
@@ -597,21 +599,27 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     let skuCount = 0;
     for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
       const ped = cleanOrderId(rows[r][idxPed]);
-      if (!ped) continue;
+      const subPed = idxSubPed !== -1 ? cleanOrderId(rows[r][idxSubPed]) : "";
+      const platRow = idxPlatCol !== -1 ? normalizeHeader(rows[r][idxPlatCol]) : "";
+      const isMl = platRow.includes("mercadolivre");
+      // Para Mercado Livre usa Nº do Subpedido como chave principal (e tambem indexa ped)
+      const keys = [];
+      if (isMl && subPed) keys.push(subPed);
+      if (ped && !keys.includes(ped)) keys.push(ped);
+      if (!isMl && subPed && !keys.includes(subPed)) keys.push(subPed);
+      if (!keys.length) continue;
+
       const env = String(rows[r][idxEnv] || "").trim();
-      const skuArm = String(rows[r][idxSkuArm !== -1 ? idxSkuArm : 3] || "").trim();
+      const skuArm = idxSkuArm !== -1 ? String(rows[r][idxSkuArm] || "").trim() : "";
       const qtyUp = idxQtyUp !== -1 ? parseNumber(rows[r][idxQtyUp]) : 0;
-      if (env) {
-        state.upsellerMap[ped] = env;
-        count++;
-      }
-      if (skuArm) {
-        state.upsellerSkuMap[ped] = skuArm;
-        skuCount++;
-      }
-      if (qtyUp > 0) {
-        state.upsellerQtyMap[ped] = Math.round(qtyUp);
-      }
+
+      keys.forEach(k => {
+        if (env) state.upsellerMap[k] = env;
+        if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
+        if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
+      });
+      if (env) count++;
+      if (skuArm) skuCount++;
     }
     saveToLocalStorage();
     const idxUpDate = colIndexByHeader(h, ["horadopedido", "data", "datadecriacao"]);
@@ -620,6 +628,9 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     statusEl.textContent = `UpSeller salvo: ${count} entregas e ${skuCount} SKUs (Armazém) indexados.`;
     statusEl.classList.add("ok");
     appendLog(`[UpSeller] ${file.name} carregada e salva (${count} entregas, ${skuCount} SKUs Armazém).`);
+
+    // Oferece atualizar automaticamente Entregas vazias e SKUs vazios/da plataforma na aba ativa
+    await offerUpSellerSyncToSheet();
   } catch (err) {
     statusEl.textContent = `Erro ao ler UpSeller: ${err.message}`;
   } finally {
@@ -939,25 +950,37 @@ async function handleBulkFiles(fileList) {
       if (upsellerHeader) {
         const h = upsellerHeader.headers;
         const idxPed = colIndexByHeader(h, ["ndepedidodaplataforma"]);
+        const idxSubPed = colIndexByHeader(h, ["ndosubpedido", "subpedido"]);
+        const idxPlatCol = colIndexByHeader(h, ["plataformas", "plataforma"]);
         const idxEnv = colIndexByHeader(h, ["metododeenvio"]);
         const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
+        const idxQtyUp = colIndexByHeader(h, ["quantidadedeprodutos", "qtd", "quantidade"]);
         state.upsellerMap = {};
         state.upsellerSkuMap = {};
+        state.upsellerQtyMap = {};
         let count = 0;
         let skuCount = 0;
         for (let r = upsellerHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
           const ped = cleanOrderId(firstSheetRows[r][idxPed]);
-          if (!ped) continue;
+          const subPed = idxSubPed !== -1 ? cleanOrderId(firstSheetRows[r][idxSubPed]) : "";
+          const platRow = idxPlatCol !== -1 ? normalizeHeader(firstSheetRows[r][idxPlatCol]) : "";
+          const isMl = platRow.includes("mercadolivre");
+          const keys = [];
+          if (isMl && subPed) keys.push(subPed);
+          if (ped && !keys.includes(ped)) keys.push(ped);
+          if (!isMl && subPed && !keys.includes(subPed)) keys.push(subPed);
+          if (!keys.length) continue;
+
           const env = String(firstSheetRows[r][idxEnv] || "").trim();
-          const skuArm = String(firstSheetRows[r][idxSkuArm !== -1 ? idxSkuArm : 3] || "").trim();
-          if (env) {
-            state.upsellerMap[ped] = env;
-            count++;
-          }
-          if (skuArm) {
-            state.upsellerSkuMap[ped] = skuArm;
-            skuCount++;
-          }
+          const skuArm = idxSkuArm !== -1 ? String(firstSheetRows[r][idxSkuArm] || "").trim() : "";
+          const qtyUp = idxQtyUp !== -1 ? parseNumber(firstSheetRows[r][idxQtyUp]) : 0;
+          keys.forEach(k => {
+            if (env) state.upsellerMap[k] = env;
+            if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
+            if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
+          });
+          if (env) count++;
+          if (skuArm) skuCount++;
         }
         saveToLocalStorage();
         const statusUp = document.getElementById("status-upseller");
@@ -3329,27 +3352,53 @@ document.getElementById("btn-export-logs-txt")?.addEventListener("click", () => 
   URL.revokeObjectURL(url);
 });
 
-// Preencher SKUs vazios ja existentes na planilha usando UpSeller SKU (Armazem)
-document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", async () => {
-  const skuCount = Object.keys(state.upsellerSkuMap).length;
-  if (skuCount === 0) {
-    showPopup("Aviso", "Suba a planilha do UpSeller (Export_Order...) primeiro para carregar os SKUs (Armazém).", true);
-    return;
-  }
-  const missing = state.processedOrders.filter(o => isMissingSku(o) && state.upsellerSkuMap[o.pedido]);
-  if (!missing.length) {
-    showPopup("Tudo certo", "Nenhum pedido sem SKU foi encontrado na planilha do UpSeller.");
-    return;
-  }
-  const ok = await showConfirmPopup("Preencher SKUs com UpSeller?", `Encontrados ${missing.length} pedido(s) sem SKU que possuem SKU (Armazém) no UpSeller. Deseja atualizar todos eles direto na aba "${state.activeMonth}" da planilha Google?`, "Atualizar SKUs");
+// Atualiza automaticamente Entregas vazias e SKUs vazios/da plataforma na planilha Google usando UpSeller
+async function offerUpSellerSyncToSheet() {
+  if (!state.gasUrl || !state.processedOrders.length) return;
+  const skuSetLower = new Set(state.skuList.map(s => String(s).trim().toLowerCase()));
+
+  const toUpdate = [];
+  let entCount = 0;
+  let skuUpdCount = 0;
+
+  state.processedOrders.forEach(o => {
+    if (!o.pedido) return;
+    const changes = {};
+    const upEnv = state.upsellerMap[o.pedido] || "";
+    const curEnv = String(o.entrega || "").trim();
+    if (upEnv && (!curEnv || curEnv === "Amazon")) {
+      changes.entrega = upEnv;
+      entCount++;
+    }
+
+    const upSku = state.upsellerSkuMap[o.pedido] || "";
+    const curSku = String(o.produto || "").trim();
+    const isCurMissing = isMissingSku(o);
+    const isCurOutsideColS = !isCurMissing && skuSetLower.size > 0 && !skuSetLower.has(curSku.toLowerCase());
+    if (upSku && (isCurMissing || isCurOutsideColS) && upSku.toLowerCase() !== curSku.toLowerCase()) {
+      changes.produto = upSku;
+      skuUpdCount++;
+    }
+
+    if (Object.keys(changes).length > 0) {
+      toUpdate.push({ order: o, changes });
+    }
+  });
+
+  if (!toUpdate.length) return;
+
+  const ok = await showConfirmPopup(
+    "Atualizar pedidos com UpSeller?",
+    `Encontrados ${entCount} pedido(s) para preencher Entrega e ${skuUpdCount} pedido(s) para atualizar SKU (vazios ou da plataforma) na aba "${state.activeMonth}". Deseja atualizar todos direto na planilha Google agora?`,
+    "Atualizar agora"
+  );
   if (!ok) return;
 
   let updated = 0;
-  for (let i = 0; i < missing.length; i++) {
-    const o = missing[i];
-    const newSku = state.upsellerSkuMap[o.pedido];
-    const pct = Math.round(((i + 1) / missing.length) * 100);
-    setSaveToast("saving", `Atualizando SKU ${i + 1}/${missing.length}: ${o.pedido} → ${newSku}...`, pct);
+  for (let i = 0; i < toUpdate.length; i++) {
+    const { order, changes } = toUpdate[i];
+    const pct = Math.round(((i + 1) / toUpdate.length) * 100);
+    setSaveToast("saving", `Atualizando ${i + 1}/${toUpdate.length}: ${order.pedido}...`, pct);
     try {
       const res = await fetch(state.gasUrl, {
         method: "POST",
@@ -3357,21 +3406,27 @@ document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", 
         body: JSON.stringify({
           action: "updateOrder",
           sheet: state.activeMonth || "Dez26",
-          rowIndex: o.rowIndex || 0,
-          pedido: o.pedido,
-          changes: { produto: newSku }
+          rowIndex: order.rowIndex || 0,
+          pedido: order.pedido,
+          changes
         })
       });
       const data = await res.json();
-      if (data.ok) {
-        o.produto = newSku;
-        updated++;
-      }
+      if (data.ok) updated++;
     } catch (_) {}
   }
 
-  setSaveToast("saved", `${updated} SKU(s) preenchido(s) pelo UpSeller na aba ${state.activeMonth}!`, 100);
+  setSaveToast("saved", `${updated} pedido(s) atualizado(s) com UpSeller na aba ${state.activeMonth}!`, 100);
   await loadOrdersFromGoogleSheet(true);
+}
+
+// Preencher SKUs vazios ja existentes na planilha usando UpSeller SKU (Armazem)
+document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", async () => {
+  if (Object.keys(state.upsellerMap).length === 0 && Object.keys(state.upsellerSkuMap).length === 0) {
+    showPopup("Aviso", "Suba a planilha do UpSeller (Export_Order...) primeiro.", true);
+    return;
+  }
+  await offerUpSellerSyncToSheet();
 });
 
 // =========================================================
