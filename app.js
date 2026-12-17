@@ -264,6 +264,7 @@ function buildSummaryFromOrders(orders) {
     map[p.name] = {
       name: p.name,
       faturamento: 0,
+      fatEfetivado: 0,
       descontos: 0,
       recebido: 0,
       lucroBruto: 0,
@@ -273,42 +274,38 @@ function buildSummaryFromOrders(orders) {
     };
   });
 
+  const { taxRate, logisticsRate } = computeGlobalRates(orders);
+
   orders.forEach(o => {
     const key = map[o.marketplace] ? o.marketplace : (state.platforms[0]?.name || "Shopee JBC");
     const row = map[key];
     if (!row) return;
-    row.faturamento += o.preco;
-    row.recebido += o.recebido;
-    row.lucroBruto += o.lucroBruto;
-    row.comissao += o.comissao;
-    row.lucroLiq += o.lucroLiq;
+    const preco = Number(o.preco || 0);
+    const rec = Number(o.recebido || 0);
+    const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
+    const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+
+    // Custo logistico (Entrega Local + Retirada Fabrica) embutido proporcionalmente no custo do produto
+    const custoPedido = (Number(o.custoUnit || 0) || 0) * (Number(o.unid || 1) || 1);
+    const custoLog = isCanceled ? 0 : custoPedido * logisticsRate;
+    const lbAjustado = Number(o.lucroBruto || 0) - custoLog;
+    const comAjustada = lbAjustado < 0 ? lbAjustado : lbAjustado * 0.25;
+    const llAjustado = lbAjustado - comAjustada;
+
+    row.faturamento += preco;
+    if (!isCanceled && preco > 0) row.fatEfetivado += preco;
+    row.recebido += rec;
+    row.lucroBruto += lbAjustado;
+    row.comissao += comAjustada;
+    row.lucroLiq += llAjustado;
     row.qtd += o.unid;
   });
 
-  // Rateio de Descontos por plataforma: (Entrega Local + Retirada Fabrica + Imposto) / Qtd Total * Qtd Plataforma
+  // Descontos na tela inicial = Imposto proporcional ao Faturamento Efetivado (sem cancelamentos)
   const rows = state.platforms.map(p => map[p.name]);
-  const totalQtd = rows.reduce((a, r) => a + r.qtd, 0);
-  if (totalQtd > 0) {
-    const notesList = (state.noteData && Array.isArray(state.noteData.notes)) ? state.noteData.notes : [];
-    let entregaLocal = 0, retiradaFabrica = 0, imposto = 8000.00;
-    let foundImposto = false;
-    notesList.forEach(n => {
-      const nm = normalizeHeader(n.marcador || "");
-      const nd = normalizeHeader(n.descricao || "");
-      const v = Number(n.valor) || 0;
-      if (nm.includes("entregalocal")) entregaLocal += v;
-      else if (nm.includes("retiradafabrica")) retiradaFabrica += v;
-      else if (nm.includes("imposto") || nd.includes("imposto")) {
-        if (!foundImposto) { imposto = 0; foundImposto = true; }
-        imposto += v;
-      }
-    });
-    const baseRateio = entregaLocal + retiradaFabrica + imposto;
-    const porPedido = baseRateio / totalQtd;
-    rows.forEach(r => {
-      r.descontos = Number((r.qtd * porPedido).toFixed(2));
-    });
-  }
+  rows.forEach(r => {
+    r.descontos = Number((r.fatEfetivado * taxRate).toFixed(2));
+  });
 
   return rows;
 }
@@ -4478,17 +4475,26 @@ function computeGlobalRates(orders) {
     }
   });
 
-  // Imposto e Logistica a partir da aba Note (ou padroes configurados)
+  // Imposto: busca em Despesas e Prejuizos do Sheets (executive.despesas / despesasDetalhe) e depois em Note
+  const execDesp = (state.executive && state.executive.despesas) ? state.executive.despesas : {};
+  const execFixas = (state.executive && state.executive.despesasDetalhe && Array.isArray(state.executive.despesasDetalhe.fixas))
+    ? state.executive.despesasDetalhe.fixas : [];
   const notes = (state.noteData && state.noteData.notes) ? state.noteData.notes : [];
   let entregaLocal = 0;
   let retiradaFabrica = 0;
-  let imposto = 0;
+  let imposto = Number(execDesp.imposto || 0);
+  if (imposto <= 0) {
+    execFixas.forEach(item => {
+      if (String(item.nome || "").toLowerCase().includes("imposto")) imposto += Number(item.valor || 0);
+    });
+  }
   notes.forEach(n => {
     const m = String(n.marcador || "").toLowerCase();
+    const d = String(n.descricao || "").toLowerCase();
     const v = Number(n.valor || 0);
     if (m.includes("entrega local")) entregaLocal += v;
     else if (m.includes("retirada") || m.includes("fábrica") || m.includes("fabrica")) retiradaFabrica += v;
-    else if (m.includes("imposto")) imposto += v;
+    else if (imposto <= 0 && (m.includes("imposto") || d.includes("imposto"))) imposto += v;
   });
   if (imposto <= 0) imposto = 8000;
 
