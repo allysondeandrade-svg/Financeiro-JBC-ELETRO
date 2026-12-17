@@ -2455,9 +2455,15 @@ function renderDetailOrdersTable(allOrders) {
           const isEmpty = !o.produto || o.produto === "(SKU não encontrado)";
           const displaySku = isEmpty && hintSku ? hintSku : (o.produto || "");
           const fromPlat = isPlatformSku(o);
-          const badge = fromPlat
-            ? `<span class="sku-platform-badge" title="SKU Importado da plataforma">!</span>`
-            : "";
+          const hasExactInColS = displaySku && state.skuList.some(s => String(s).trim().toLowerCase() === displaySku.trim().toLowerCase());
+          let badge = "";
+          if (fromPlat) {
+            if (hasExactInColS) {
+              badge = `<button type="button" class="sku-platform-badge sku-confirmable" data-confirm-sku="${o.pedido}" title="SKU Importado da plataforma — existe igual na Coluna S! Clique para confirmar e remover o ícone">!</button>`;
+            } else {
+              badge = `<span class="sku-platform-badge" title="SKU Importado da plataforma (não cadastrado na Coluna S)">!</span>`;
+            }
+          }
           return `<td><div class="sku-cell-wrap"><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${displaySku}" placeholder="Digite um SKU..." />${badge}</div></td>`;
         }
         case "preco":
@@ -2586,9 +2592,16 @@ document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   }
 
   order[field] = newVal;
+  if (field === "produto") {
+    order.skuFromPlatform = false;
+    if (order.pedido && state.platformSkuHints[order.pedido]) {
+      delete state.platformSkuHints[order.pedido];
+    }
+  }
 
   // Recalcula Lucro Bruto, Comissao, Lucro Liq e Margem
-  const custoUnit = order.produto ? (state.costMap[order.produto.toLowerCase()] || order.custoUnit || 0) : 0;
+  const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+  const custoUnit = mappedCost !== undefined ? mappedCost : (field === "produto" ? 0 : (order.custoUnit || 0));
   order.custoUnit = custoUnit;
   order.lucroBruto = order.recebido - (order.unid * custoUnit);
   order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
@@ -4233,6 +4246,31 @@ async function offerApplyEnvioProprioToSheet() {
   setSaveToast("saved", `${updated} pedido(s) com Envio Próprio atualizados na aba ${state.activeMonth}!`, 100);
   await loadOrdersFromGoogleSheet(true);
 }
+
+// Confirmar SKU importado da plataforma (quando ja existe igual na Coluna S) ao clicar no icone azul
+document.getElementById("detail-orders-tbody")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-confirm-sku]");
+  if (!btn) return;
+  const ped = btn.dataset.confirmSku;
+  if (!ped) return;
+  delete state.platformSkuHints[ped];
+  state.processedOrders.forEach(o => {
+    if (o.pedido === ped) {
+      o.skuFromPlatform = false;
+      const mappedCost = o.produto ? state.costMap[o.produto.toLowerCase()] : undefined;
+      if (mappedCost !== undefined) {
+        o.custoUnit = mappedCost;
+        o.lucroBruto = o.recebido - (o.unid * mappedCost);
+        o.comissao = o.lucroBruto < 0 ? o.lucroBruto : o.lucroBruto * 0.25;
+        o.lucroLiq = o.lucroBruto - o.comissao;
+        o.margem = o.preco > 0 ? o.lucroLiq / o.preco : 0;
+      }
+    }
+  });
+  saveToLocalStorage();
+  renderPlatformDetail();
+  setSaveToast("saved", `SKU do pedido ${ped} confirmado!`);
+});
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)

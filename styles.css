@@ -1324,6 +1324,18 @@ body {
   font-weight: 800;
   line-height: 1;
   cursor: help;
+  border: none;
+  padding: 0;
+}
+
+.sku-platform-badge.sku-confirmable {
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.sku-platform-badge.sku-confirmable:hover {
+  background: #16a34a;
+  transform: scale(1.15);
 }
 
 .return-badge {
