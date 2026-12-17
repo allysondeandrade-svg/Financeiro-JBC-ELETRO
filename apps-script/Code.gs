@@ -230,6 +230,20 @@ function getOrdersData_(sheetName, pdvMonth) {
   };
 }
 
+function parseNum_(val) {
+  if (typeof val === "number") return isNaN(val) ? 0 : val;
+  if (val === null || val === undefined || val === "") return 0;
+  var s = String(val).replace(/R\$/g, "").replace(/\s+/g, "").trim();
+  if (s.indexOf(",") !== -1 && s.indexOf(".") !== -1) {
+    if (s.lastIndexOf(".") > s.lastIndexOf(",")) s = s.replace(/,/g, "");
+    else s = s.replace(/\./g, "").replace(",", ".");
+  } else if (s.indexOf(",") !== -1) {
+    s = s.replace(",", ".");
+  }
+  var n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
 function getNoteData_(ss, targetMonth) {
   const sheet = ss.getSheetByName("Note");
   if (!sheet) return { notes: [], envioProprioMap: {} };
