@@ -3632,8 +3632,22 @@ function renderReturnsPage() {
       ? ord.produto
       : ((sale && sale.sku) || state.upsellerSkuMap[r.pedido] || r.sku || "(Sem SKU)");
     const plataforma = (ord && ord.marketplace) || (sale && sale.loja) || r.plataforma || "Shopee JBC";
-    const valorFinal = ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0));
     const inOrders = Boolean(ord);
+    let valorFinal = ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0));
+
+    // Para pedidos Amazon fora da lista do mes atual (mes anterior), calcula o prejuizo real combinando Oquesobra + Reembolso Amazon
+    if (!ord) {
+      const amzRef = state.amazonRefundFeeMap[r.pedido];
+      if (amzRef && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0) {
+        const tarifa = typeof amzRef === "object" ? (amzRef.tarifa || 0) : Number(amzRef || 0);
+        const totalReemb = typeof amzRef === "object" ? (amzRef.total || 0) : (r.valorPlanilha || 0);
+        if (sale.liqMkt < 0 && tarifa > 0) {
+          valorFinal = Number((sale.liqMkt + tarifa).toFixed(2));
+        } else if (sale.liqMkt > 0 && totalReemb < 0) {
+          valorFinal = Number((sale.liqMkt + totalReemb).toFixed(2));
+        }
+      }
+    }
     return { ...r, badgeInfo: info, sku, plataforma, valorFinal, inOrders };
   });
 
@@ -3675,9 +3689,13 @@ function renderReturnsPage() {
     return;
   }
 
-  tbody.innerHTML = filtered.map(r => `
+  tbody.innerHTML = filtered.map(r => {
+    const prevMonthBadge = !r.inOrders
+      ? ` <span class="return-badge return-badge-orange" title="Pedido liberado em mês anterior e reembolsado neste mês">📅</span>`
+      : "";
+    return `
     <tr>
-      <td>${renderReturnBadgeHtml(r)}</td>
+      <td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>
       <td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>
       <td>${r.plataforma}</td>
       <td><strong>${r.sku}</strong></td>
@@ -3685,9 +3703,10 @@ function renderReturnsPage() {
       <td>${r.solucao || "-"}</td>
       <td style="text-align:left">${r.motivo || "-"}</td>
       <td class="${r.valorFinal < 0 ? "num-neg" : ""}">${formatBRL(r.valorFinal)}</td>
-      <td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span class="muted">Apenas Devolução</span>'}</td>
+      <td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 }
 
 ["search-returns", "filter-return-platform", "filter-return-status", "filter-return-presence"].forEach(id => {
