@@ -4783,6 +4783,108 @@ document.getElementById("btn-detail-save-cols")?.addEventListener("click", () =>
   }
 });
 
+function parseAceleraNum(val) {
+  if (typeof val === "number") return isNaN(val) ? 0 : val;
+  const s = String(val || "").replace(/R\$/gi, "").replace(/\s+/g, "").trim();
+  if (!s) return 0;
+  if (s.includes(".") && !s.includes(",")) {
+    const n = Number(s);
+    if (!isNaN(n)) return n;
+  }
+  return parseNumber(s);
+}
+
+async function handleShopeeAceleraFiles(fileList, statusEl) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (statusEl) statusEl.textContent = "Lendo Informativo Shopee Acelera...";
+
+  const aceleraMap = {};
+  let totalRowsParsed = 0;
+
+  for (const file of files) {
+    try {
+      const wb = await readWorkbook(file);
+      const firstSheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "", raw: false });
+      const headerInfo = findHeaderRow(rows, ["iddopedido", "valorrecebido"]);
+      if (!headerInfo) continue;
+
+      const h = headerInfo.headers;
+      const idxPed = h.findIndex(x => x === "iddopedido" || x.includes("iddopedido"));
+      const idxRec = h.findIndex(x => x === "valorrecebido" || x.includes("valorrecebido"));
+      const idxTaxa = h.findIndex(x => x.includes("taxadeservico"));
+      if (idxPed === -1 || idxRec === -1) continue;
+
+      for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
+        const row = rows[r];
+        if (!row) continue;
+        const ped = String(row[idxPed] || "").replace(/^="/, "").replace(/"$/, "").trim();
+        if (!ped || ped.length < 6) continue;
+        const valRec = parseAceleraNum(row[idxRec]);
+        const taxaServ = idxTaxa !== -1 ? parseAceleraNum(row[idxTaxa]) : 0;
+        if (valRec > 0) {
+          aceleraMap[ped] = { valorRecebido: valRec, taxaServico: taxaServ };
+          totalRowsParsed++;
+        }
+      }
+    } catch (err) {
+      appendLog(`[Shopee Acelera] Erro ao ler ${file.name}: ${err.message}`);
+    }
+  }
+
+  let updatedCount = 0;
+  let totalDiff = 0;
+
+  state.processedOrders.forEach(o => {
+    const entry = aceleraMap[String(o.pedido || "").trim()];
+    if (!entry) return;
+    if (Math.abs((Number(o.recebido) || 0) - entry.valorRecebido) < 0.009) return;
+
+    totalDiff += ((Number(o.recebido) || 0) - entry.valorRecebido);
+    o.recebido = Number(entry.valorRecebido.toFixed(2));
+    const skuK = String(o.produto || "").trim().toLowerCase();
+    const custoUnit = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
+    o.custoUnit = custoUnit;
+    o.lucroBruto = o.recebido - (o.unid * custoUnit);
+    o.comissao = o.lucroBruto < 0 ? o.lucroBruto : o.lucroBruto * 0.25;
+    o.lucroLiq = o.lucroBruto - o.comissao;
+    o.margem = o.preco > 0 ? o.lucroLiq / o.preco : 0;
+
+    queueOrderSaveToSheet(o, { recebido: o.recebido });
+    updatedCount++;
+  });
+
+  if (updatedCount > 0) {
+    saveToLocalStorage();
+    refreshUI();
+    if (state.activePlatform) renderPlatformDetail();
+  }
+
+  const msg = `${totalRowsParsed} pedidos lidos do Shopee Acelera • ${updatedCount} pedido(s) atualizados na planilha (diferença total: ${formatBRL(totalDiff)}).`;
+  if (statusEl) statusEl.textContent = msg;
+  appendLog(`[Shopee Acelera] ${msg}`);
+  if (typeof showConfirmPopup === "function") {
+    showConfirmPopup({
+      title: updatedCount > 0 ? "Shopee Acelera aplicado!" : "Shopee Acelera lido",
+      message: msg,
+      confirmText: "OK",
+      cancelText: ""
+    });
+  }
+}
+
+document.getElementById("file-shopee-acelera")?.addEventListener("change", async e => {
+  const statusEl = document.getElementById("status-shopee-acelera");
+  await handleShopeeAceleraFiles(e.target.files, statusEl);
+  e.target.value = "";
+});
+
+document.getElementById("file-detail-acelera")?.addEventListener("change", async e => {
+  await handleShopeeAceleraFiles(e.target.files, null);
+  e.target.value = "";
+});
+
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)
 // =========================================================

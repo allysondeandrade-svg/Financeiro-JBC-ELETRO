@@ -285,6 +285,17 @@
         </div>
 
         <div class="upload-card">
+          <div class="step-tag">Shopee Acelera</div>
+          <h2>Informativo Shopee Acelera (.csv / .xlsx)</h2>
+          <p>Faz PROCV pelo <strong>ID do pedido</strong> e atualiza o <strong>Recebido</strong> real (descontando a taxa do resgate rápido) direto na planilha.</p>
+          <label class="file-drop">
+            <input type="file" id="file-shopee-acelera" accept=".xlsx,.xls,.csv" multiple />
+            <span>Selecionar Shopee Acelera (.csv / .xlsx)</span>
+          </label>
+          <div class="upload-status" id="status-shopee-acelera">Nenhum arquivo carregado</div>
+        </div>
+
+        <div class="upload-card">
           <div class="step-tag">3. Vendas Plataforma</div>
           <h2>Shopee JBC, Amazon JBC, etc.</h2>
           <p>Selecione uma ou várias planilhas de vendas das plataformas. Identifica a plataforma pelo nome do arquivo e cruza com <strong>Oquesobra</strong> e <strong>UpSeller</strong>.</p>
@@ -481,6 +492,10 @@
           <label class="btn btn-primary" style="cursor:pointer;margin:0">
             <input type="file" id="file-detail-import" accept=".xlsx,.xls,.csv" multiple hidden />
             Importar Planilha
+          </label>
+          <label class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar Informativo Shopee Acelera para atualizar o Recebido real">
+            <input type="file" id="file-detail-acelera" accept=".xlsx,.xls,.csv" multiple hidden />
+            Shopee Acelera
           </label>
           <button id="btn-detail-clear-platform" class="btn btn-danger-outline" type="button">Zerar Plataforma na Planilha</button>
           <button id="btn-detail-sync" class="btn btn-secondary" type="button">Recarregar da Planilha</button>
@@ -769,6 +784,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261217i"></script>
+  <script src="app.js?v=20261217j"></script>
 </body>
 </html>
