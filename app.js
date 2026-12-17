@@ -48,7 +48,7 @@ const DEFAULT_COLUMNS = [
   { key: "custo", label: "Custo", type: "currency" },
   { key: "lucroBruto", label: "Lucro Bruto", type: "currency" },
   { key: "descontos", label: "Imposto", type: "currency" },
-  { key: "custosOp", label: "Custos Operacionais", type: "currency" },
+  { key: "custosOp", label: "Logística", type: "currency" },
   { key: "comissao", label: "Comissão", type: "currency" },
   { key: "lucroLiq", label: "Lucro Líquido", type: "currency" },
   { key: "margem", label: "Margem", type: "percent" }
@@ -58,8 +58,13 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "unid", label: "Unid" },
   { key: "produto", label: "Produto (SKU)" },
   { key: "preco", label: "Preço" },
+  { key: "taxaVal", label: "Taxa R$" },
+  { key: "taxaPct", label: "Taxa %" },
   { key: "recebido", label: "Recebido" },
   { key: "lucroBruto", label: "Lucro Bruto" },
+  { key: "imposto", label: "Imposto" },
+  { key: "logistica", label: "Logística" },
+  { key: "lucroBrReal", label: "Lucro Br Real" },
   { key: "comissao", label: "Comissão" },
   { key: "lucroLiq", label: "Lucro Liq" },
   { key: "p", label: "P" },
@@ -303,8 +308,9 @@ function buildSummaryFromOrders(orders) {
     const comAjustada = lbAjustado < 0 ? lbAjustado : lbAjustado * 0.25;
     const llAjustado = lbAjustado - comAjustada;
 
+    const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
     row.faturamento += preco;
-    if (!isCanceled && preco > 0) row.fatEfetivado += preco;
+    if (!isCanceled && !isFacebook && preco > 0) row.fatEfetivado += preco;
     row.recebido += rec;
     row.custo += custoPedido;
     row.custosOp += custoLog;
@@ -314,11 +320,12 @@ function buildSummaryFromOrders(orders) {
     row.qtd += o.unid;
   });
 
-  // Taxas = Faturamento - Recebido | Imposto (descontos) = Imposto proporcional ao Faturamento Efetivado
+  // Taxas = Faturamento - Recebido | Imposto (descontos) = Imposto proporcional ao Faturamento Efetivado (sem Facebook)
   const rows = state.platforms.map(p => map[p.name]);
   rows.forEach(r => {
+    const isFb = String(r.name || "").trim().toLowerCase() === "facebook";
     r.taxas = Math.max(0, r.faturamento - r.recebido);
-    r.descontos = Number((r.fatEfetivado * taxRate).toFixed(2));
+    r.descontos = isFb ? 0 : Number((r.fatEfetivado * taxRate).toFixed(2));
     r.custosOp = Number(r.custosOp.toFixed(2));
   });
 
@@ -2385,7 +2392,16 @@ function renderPlatformDetail() {
   renderDetailOrdersTable(allOrders);
 }
 
+function ensureNewDetailColsSynced() {
+  DEFAULT_DETAIL_COLUMNS.forEach(c => {
+    if (!state.detailColumnOrder.includes(c.key)) {
+      state.detailColumnOrder.push(c.key);
+    }
+  });
+}
+
 function getVisibleDetailColumns() {
+  ensureNewDetailColsSynced();
   const defMap = {};
   DEFAULT_DETAIL_COLUMNS.forEach(c => { defMap[c.key] = c; });
   const hiddenSet = new Set(state.detailHiddenCols);
@@ -2532,8 +2548,23 @@ function renderDetailOrdersTable(allOrders) {
   const basePriceBySku = buildBasePriceBySku(state.processedOrders);
   const { taxRate, logisticsRate } = computeGlobalRates(state.processedOrders);
 
-  tbody.innerHTML = list.map(o => {
+  tbody.innerHTML = list.map((o, listIdx) => {
     const globalIdx = state.processedOrders.indexOf(o);
+    const popDownClass = listIdx < 2 ? " popover-down" : "";
+    const preco = Number(o.preco || 0);
+    const rec = Number(o.recebido || 0);
+    const retInfo = state.returnsMap[o.pedido];
+    const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+    const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
+    const platFeeVal = preco > 0 ? Math.max(0, preco - rec) : 0;
+    const platFeePct = preco > 0 ? (platFeeVal / preco) * 100 : 0;
+    const taxVal = (isCanceled || isFacebook) ? 0 : preco * taxRate;
+    const skuK = String(o.produto || "").trim().toLowerCase();
+    const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
+    const custoPedido = unitC * (Number(o.unid || 1) || 1);
+    const logVal = isCanceled ? 0 : custoPedido * logisticsRate;
+    const lucroRealEst = Number(o.lucroBruto || 0) - taxVal - logVal;
+
     const cells = visibleCols.map(col => {
       switch (col.key) {
         case "duplicado":
@@ -2544,7 +2575,7 @@ function renderDetailOrdersTable(allOrders) {
           if (sug) {
             qtyBadge = `<span class="qty-badge-wrap">
               <span class="sku-platform-badge" tabindex="0">!</span>
-              <div class="qty-popover">
+              <div class="qty-popover${popDownClass}">
                 <div class="qty-popover-title">Sugestão: ${sug.qty} un</div>
                 <div class="qty-popover-reason">${sug.reason}</div>
                 <div class="qty-popover-actions">
@@ -2574,23 +2605,16 @@ function renderDetailOrdersTable(allOrders) {
         }
         case "preco":
           return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
+        case "taxaVal":
+          return `<td>${formatBRL(platFeeVal)}</td>`;
+        case "taxaPct":
+          return `<td>${platFeePct.toFixed(1).replace(".", ",")}%</td>`;
         case "recebido": {
-          const preco = Number(o.preco || 0);
-          const rec = Number(o.recebido || 0);
-          const retInfo = state.returnsMap[o.pedido];
-          const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
-          const platFeeVal = preco > 0 ? Math.max(0, preco - rec) : 0;
-          const platFeePct = preco > 0 ? (platFeeVal / preco) * 100 : 0;
-          const taxVal = isCanceled ? 0 : preco * taxRate;
-          const skuK = String(o.produto || "").trim().toLowerCase();
-          const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
-          const custoPedido = unitC * (Number(o.unid || 1) || 1);
-          const logVal = isCanceled ? 0 : custoPedido * logisticsRate;
-          const lucroRealEst = (Number(o.lucroBruto || 0) - taxVal - logVal);
-          const popHtml = `<div class="recebido-popover">
+          const taxLabel = isFacebook ? "Isento (Facebook)" : (isCanceled ? "Isento (Cancel.)" : formatBRL(taxVal));
+          const popHtml = `<div class="recebido-popover${popDownClass}">
             <div class="recebido-pop-title">Raio-X do Pedido</div>
             <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
-            <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${isCanceled ? "Isento (Cancel.)" : formatBRL(taxVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${taxLabel}</strong></div>
             <div class="recebido-pop-row"><span>Logística (${(logisticsRate * 100).toFixed(1).replace(".", ",")}% s/ Custo):</span><strong>${formatBRL(logVal)}</strong></div>
             <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real Est.:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
           </div>`;
@@ -2598,6 +2622,12 @@ function renderDetailOrdersTable(allOrders) {
         }
         case "lucroBruto":
           return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>`;
+        case "imposto":
+          return `<td>${formatBRL(taxVal)}</td>`;
+        case "logistica":
+          return `<td>${formatBRL(logVal)}</td>`;
+        case "lucroBrReal":
+          return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}">${formatBRL(lucroRealEst)}</td>`;
         case "comissao":
           return `<td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>`;
         case "lucroLiq":
@@ -4535,8 +4565,9 @@ function computeGlobalRates(orders) {
     const rec = Number(o.recebido || 0);
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
     const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+    const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
     if (!isCanceled && preco > 0) {
-      fatEfetivado += preco;
+      if (!isFacebook) fatEfetivado += preco;
       const skuK = String(o.produto || "").trim().toLowerCase();
       const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
       cmvTotal += unitC * (Number(o.unid || 1) || 1);
@@ -4734,6 +4765,23 @@ function syncExpensesToSheetFromApp(expenses) {
     body: JSON.stringify({ action: "syncExpenses", sheet, expenses })
   }).catch(() => {});
 }
+
+document.getElementById("btn-detail-select-all-cols")?.addEventListener("click", () => {
+  ensureNewDetailColsSynced();
+  state.detailHiddenCols = [];
+  saveToLocalStorage();
+  renderDetailColumnPicker();
+  renderPlatformDetail();
+});
+
+document.getElementById("btn-detail-save-cols")?.addEventListener("click", () => {
+  saveToLocalStorage();
+  const menu = document.getElementById("detail-col-menu");
+  if (menu) menu.hidden = true;
+  if (typeof setSaveToast === "function") {
+    setSaveToast("ok", "Filtro de colunas salvo!");
+  }
+});
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)

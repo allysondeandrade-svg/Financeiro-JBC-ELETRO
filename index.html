@@ -471,7 +471,11 @@
             <div id="detail-col-menu" class="col-picker-menu" hidden>
               <div class="col-picker-title">Exibir / Ocultar Colunas</div>
               <div id="detail-col-checkboxes" class="col-picker-list"></div>
-              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:8px">Restaurar Padrão</button>
+              <div style="display:flex;gap:6px;margin-top:8px">
+                <button id="btn-detail-select-all-cols" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar Todas</button>
+                <button id="btn-detail-save-cols" class="btn btn-primary btn-sm" type="button" style="flex:1">Salvar Filtro</button>
+              </div>
+              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:6px">Restaurar Padrão</button>
             </div>
           </div>
           <label class="btn btn-primary" style="cursor:pointer;margin:0">
@@ -765,6 +769,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261217h"></script>
+  <script src="app.js?v=20261217i"></script>
 </body>
 </html>

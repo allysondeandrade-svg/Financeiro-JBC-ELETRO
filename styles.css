@@ -1486,6 +1486,23 @@ body {
   font-weight: 700;
 }
 
+.recebido-popover.popover-down,
+.qty-popover.popover-down {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.qty-popover.popover-down::after {
+  top: auto;
+  bottom: 100%;
+}
+
+#detail-col-menu {
+  left: 0;
+  right: auto;
+  min-width: 235px;
+}
+
 .return-badge {
   display: inline-flex;
   align-items: center;
