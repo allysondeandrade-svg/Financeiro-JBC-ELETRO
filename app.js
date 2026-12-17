@@ -122,6 +122,12 @@ const state = {
   shopeeAceleraMap: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_shopee_acelera_v1") || "{}"); } catch { return {}; }
   })(),
+  upsellerTrackToOrderMap: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_upseller_track_map_v1") || "{}"); } catch { return {}; }
+  })(),
+  m10AppliedMap: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_m10_applied_v1") || "{}"); } catch { return {}; }
+  })(),
   processedOrders: [],
   usingDemo: true
 };
@@ -691,10 +697,12 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     const idxSkuArm = colIndexByHeader(h, ["skuarmazem", "skuarmaz"]);
     const idxQtyUp = colIndexByHeader(h, ["quantidadedeprodutos", "qtd", "quantidade"]);
     const idxValProd = colIndexByHeader(h, ["valortotaldeprodutos", "valortotaldosprodutos"]);
+    const idxTrack = colIndexByHeader(h, ["nderastreio", "rastreio", "codigoderastreio"]);
     state.upsellerMap = {};
     state.upsellerSkuMap = {};
     state.upsellerQtyMap = {};
     state.upsellerPriceMap = {};
+    state.upsellerTrackToOrderMap = {};
     let count = 0;
     let skuCount = 0;
     for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
@@ -713,6 +721,11 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
       const skuArm = idxSkuArm !== -1 ? String(rows[r][idxSkuArm] || "").trim() : "";
       const qtyUp = idxQtyUp !== -1 ? parseNumber(rows[r][idxQtyUp]) : 0;
       const valProd = idxValProd !== -1 ? parseNumber(rows[r][idxValProd]) : 0;
+      const trackCode = idxTrack !== -1 ? String(rows[r][idxTrack] || "").trim().toUpperCase() : "";
+
+      if (trackCode && trackCode !== "-" && keys[0]) {
+        state.upsellerTrackToOrderMap[trackCode] = keys[0];
+      }
 
       keys.forEach(k => {
         if (env) state.upsellerMap[k] = env;
@@ -1675,6 +1688,8 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_upseller_qty_map", JSON.stringify(state.upsellerQtyMap));
   safeSet("jbc_upseller_price_map", JSON.stringify(state.upsellerPriceMap));
+  safeSet("jbc_upseller_track_map_v1", JSON.stringify(state.upsellerTrackToOrderMap || {}));
+  safeSet("jbc_m10_applied_v1", JSON.stringify(state.m10AppliedMap || {}));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
   safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
@@ -2665,7 +2680,11 @@ function renderDetailOrdersTable(allOrders) {
           const acelBadge = acelInfo
             ? `<span class="acelera-badge" title="Shopee Acelera | Taxa de serviço: ${formatBRL(acelInfo.taxaServico || 0)} | Recebido real: ${formatBRL(acelInfo.valorRecebido || o.recebido)}">$</span>`
             : "";
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          const m10Info = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+          const m10Badge = m10Info
+            ? `<span class="m10-badge" title="M10 Entregas (${m10Info.rastreio || ""}) | Recebido original: ${formatBRL(m10Info.originalRecebido || 0)} | Frete M10: -${formatBRL(m10Info.freteM10 || 0)}">M10</span>`
+            : "";
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
@@ -4902,6 +4921,116 @@ document.getElementById("file-shopee-acelera")?.addEventListener("change", async
 
 document.getElementById("file-detail-acelera")?.addEventListener("change", async e => {
   await handleShopeeAceleraFiles(e.target.files, null);
+  e.target.value = "";
+});
+
+async function handleM10EntregasFiles(fileList, statusEl) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (statusEl) statusEl.textContent = "Lendo CSV da M10 Entregas...";
+
+  const trackMap = state.upsellerTrackToOrderMap || {};
+  const m10ByOrder = {}; // { pedidoId: { freteM10, rastreio } }
+  let totalM10Rows = 0;
+  let matchedByTrack = 0;
+
+  for (const file of files) {
+    try {
+      const wb = await readWorkbook(file);
+      const firstSheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "", raw: false });
+      const headerInfo = findHeaderRow(rows, ["identificador", "total"]);
+      if (!headerInfo) continue;
+
+      const h = headerInfo.headers;
+      const idxId = colIndexByHeader(h, ["identificador"]);
+      const idxTotal = colIndexByHeader(h, ["total", "valor"]);
+      if (idxId === -1 || idxTotal === -1) continue;
+
+      for (let r = headerInfo.rowIndex + 1; r < rows.length; r++) {
+        const row = rows[r];
+        if (!row) continue;
+        const rastreio = String(row[idxId] || "").trim().toUpperCase();
+        const totalFrete = parseNumber(row[idxTotal]);
+        if (!rastreio || totalFrete <= 0) continue;
+        totalM10Rows++;
+
+        const pedidoId = trackMap[rastreio] || "";
+        if (pedidoId) {
+          m10ByOrder[pedidoId] = { freteM10: totalFrete, rastreio };
+          matchedByTrack++;
+        }
+      }
+    } catch (err) {
+      appendLog(`[M10 Entregas] Erro ao ler ${file.name}: ${err.message}`);
+    }
+  }
+
+  let updatedCount = 0;
+  let totalFreteDescontado = 0;
+  if (!state.m10AppliedMap) state.m10AppliedMap = {};
+
+  state.processedOrders.forEach(o => {
+    const pedKey = String(o.pedido || "").trim();
+    const info = m10ByOrder[pedKey];
+    if (!info) return;
+
+    // Evita descontar duas vezes caso importe o mesmo CSV novamente
+    const prev = state.m10AppliedMap[pedKey];
+    const baseRec = prev ? Number(prev.originalRecebido || 0) : Number(o.recebido || 0);
+    const novoRec = Number((baseRec - info.freteM10).toFixed(2));
+
+    state.m10AppliedMap[pedKey] = {
+      originalRecebido: baseRec,
+      freteM10: info.freteM10,
+      rastreio: info.rastreio
+    };
+
+    if (Math.abs((Number(o.recebido) || 0) - novoRec) < 0.009) return;
+
+    o.recebido = novoRec;
+    const skuK = String(o.produto || "").trim().toLowerCase();
+    const custoUnit = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
+    o.custoUnit = custoUnit;
+    o.lucroBruto = o.recebido - (o.unid * custoUnit);
+    o.comissao = o.lucroBruto < 0 ? o.lucroBruto : o.lucroBruto * 0.25;
+    o.lucroLiq = o.lucroBruto - o.comissao;
+    o.margem = o.preco > 0 ? o.lucroLiq / o.preco : 0;
+
+    queueOrderSaveToSheet(o, { recebido: o.recebido });
+    updatedCount++;
+    totalFreteDescontado += info.freteM10;
+  });
+
+  saveToLocalStorage();
+  if (updatedCount > 0 || matchedByTrack > 0) {
+    refreshUI();
+    if (state.activePlatform) renderPlatformDetail();
+  }
+
+  const msg = `${totalM10Rows} entrega(s) M10 lidas • ${matchedByTrack} cruzadas via UpSeller • ${updatedCount} pedido(s) atualizados na planilha (frete total descontado: ${formatBRL(totalFreteDescontado)}).`;
+  if (statusEl) statusEl.textContent = msg;
+  appendLog(`[M10 Entregas] ${msg}`);
+  if (typeof showConfirmPopup === "function") {
+    showConfirmPopup({
+      title: updatedCount > 0 ? "M10 Entregas aplicada!" : "M10 Entregas lida",
+      message: Object.keys(trackMap).length === 0
+        ? "Suba primeiro a planilha do UpSeller com a coluna 'Nº de Rastreio' para cruzar os códigos da M10."
+        : msg,
+      confirmText: "OK",
+      cancelText: ""
+    });
+  }
+}
+
+document.getElementById("file-m10-entregas")?.addEventListener("change", async e => {
+  const statusEl = document.getElementById("status-m10-entregas");
+  await handleM10EntregasFiles(e.target.files, statusEl);
+  e.target.value = "";
+});
+
+document.getElementById("file-detail-m10")?.addEventListener("change", async e => {
+  await handleM10EntregasFiles(e.target.files, null);
   e.target.value = "";
 });
 
