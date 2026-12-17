@@ -2048,10 +2048,20 @@ async function loadOrdersFromGoogleSheet(silent = false) {
       state.skuList = data.skuList;
       renderSkuDatalist();
     }
-    state.processedOrders = (data.orders || []).map((o, i) => ({
-      ...o,
-      _id: o.rowIndex ? `row_${o.rowIndex}` : `idx_${i}`
-    }));
+    const rawOrders = data.orders || [];
+    const pedCounts = {};
+    rawOrders.forEach(o => {
+      const p = String(o.pedido || "").trim();
+      if (p) pedCounts[p] = (pedCounts[p] || 0) + 1;
+    });
+    state.processedOrders = rawOrders.map((o, i) => {
+      const p = String(o.pedido || "").trim();
+      return {
+        ...o,
+        duplicado: (o.duplicado === "X" || (p && pedCounts[p] >= 2)) ? "X" : "",
+        _id: o.rowIndex ? `row_${o.rowIndex}` : `idx_${i}`
+      };
+    });
     state.usingDemo = false;
     saveToLocalStorage();
     refreshUI();
