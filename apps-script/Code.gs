@@ -1031,7 +1031,7 @@ function getOrCreateReturnsSheet_(ss) {
 }
 
 function getReturnsList_(ss) {
-  var sheet = ss.getSheetByName(RETURNS_SHEET_NAME);
+  var sheet = getOrCreateReturnsSheet_(ss);
   if (!sheet || sheet.getLastRow() < 2) return [];
   var vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues();
   var list = [];

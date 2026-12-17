@@ -282,7 +282,32 @@ function buildSummaryFromOrders(orders) {
     row.qtd += o.unid;
   });
 
-  return state.platforms.map(p => map[p.name]);
+  // Rateio de Descontos por plataforma: (Entrega Local + Retirada Fabrica + Imposto) / Qtd Total * Qtd Plataforma
+  const rows = state.platforms.map(p => map[p.name]);
+  const totalQtd = rows.reduce((a, r) => a + r.qtd, 0);
+  if (totalQtd > 0) {
+    const notesList = (state.noteData && Array.isArray(state.noteData.notes)) ? state.noteData.notes : [];
+    let entregaLocal = 0, retiradaFabrica = 0, imposto = 8000.00;
+    let foundImposto = false;
+    notesList.forEach(n => {
+      const nm = normalizeHeader(n.marcador || "");
+      const nd = normalizeHeader(n.descricao || "");
+      const v = Number(n.valor) || 0;
+      if (nm.includes("entregalocal")) entregaLocal += v;
+      else if (nm.includes("retiradafabrica")) retiradaFabrica += v;
+      else if (nm.includes("imposto") || nd.includes("imposto")) {
+        if (!foundImposto) { imposto = 0; foundImposto = true; }
+        imposto += v;
+      }
+    });
+    const baseRateio = entregaLocal + retiradaFabrica + imposto;
+    const porPedido = baseRateio / totalQtd;
+    rows.forEach(r => {
+      r.descontos = Number((r.qtd * porPedido).toFixed(2));
+    });
+  }
+
+  return rows;
 }
 
 function getDemoSummaryRows() {
@@ -2958,11 +2983,10 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     const nm = normalizeHeader(n.marcador || "");
     const v = Number(n.valor) || 0;
     if (nm.includes("entregalocal")) noteEntregaLocal += v;
-    else if (nm.includes("gastopontual") || nm.includes("despesapontual")) noteDespPontual += v;
+    else if (nm.includes("gastopontual") || nm.includes("despesapontual") || nm.includes("uber")) noteDespPontual += v;
     else if (nm.includes("prejuizo")) notePrejuizo += v;
-    else if (nm.includes("despesafixa") || nm.includes("gastofixo")) noteDespFixa += v;
+    else if (nm.includes("despesafixa") || nm.includes("gastofixo") || nm.includes("imposto")) noteDespFixa += v;
     else if (nm.includes("retiradafabrica")) noteRetFab += v;
-    else if (nm.includes("uber")) noteUber += v;
     else if (nm.includes("juros")) noteJuros += v;
     else if (nm.includes("envioproprio") && !String(n.pedido || "").trim()) {
       const pName = String(n.plataforma || "").trim();
@@ -2978,7 +3002,6 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   const despPontual = hasNotes ? noteDespPontual : 1779.90;
   const retiradaFabrica = hasNotes ? noteRetFab : 178.00;
   const entregaLocal = hasNotes ? noteEntregaLocal : 1155.00;
-  const uberJonata = hasNotes ? noteUber : 100.00;
   const prejuizoExtra = hasNotes ? notePrejuizo : 212.00;
   const juros = hasNotes ? noteJuros : 1578.09;
 
@@ -2994,9 +3017,11 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     : 743.89;
   const outros = 0;
 
-  const totalDespesas = despFixa + despPontual + retiradaFabrica + entregaLocal + uberJonata + prejuizoExtra + juros;
+  const totalDespesas = despFixa + despPontual + retiradaFabrica + entregaLocal + prejuizoExtra + juros;
   const lucroLiqFinal = totalLucroMkt - totalDespesas + disputaGanha + outros;
   const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
+
+  const btnRow = (key, label) => `<button type="button" class="exec-detail-btn" data-expense-detail="${key}">${label}</button>`;
 
   document.getElementById("table-resumo-mensal").innerHTML = `
     <thead>
@@ -3006,17 +3031,16 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     <tbody>
       <tr><td class="exec-label">Faturamento</td><td class="exec-val">${formatBRL(totalFat)}</td></tr>
       <tr class="exec-highlight"><td>Lucro Bruto</td><td>${formatBRL(totalLucroMkt)}</td></tr>
-      <tr><th colspan="2" class="exec-th-teal" style="font-size:12.5px">DESPESAS E PREJUÍZOS</th></tr>
-      <tr><td class="exec-label">Despesa Fixa</td><td class="exec-val">${formatBRL(despFixa)}</td></tr>
-      <tr><td class="exec-label">Despesa Pontual</td><td class="exec-val">${formatBRL(despPontual)}</td></tr>
-      <tr><td class="exec-label">Retirada Fábrica</td><td class="exec-val">${formatBRL(retiradaFabrica)}</td></tr>
-      <tr><td class="exec-label">Entrega Local</td><td class="exec-val">${formatBRL(entregaLocal)}</td></tr>
-      <tr><td class="exec-label">Uber Jonata</td><td class="exec-val">${formatBRL(uberJonata)}</td></tr>
-      <tr><td class="exec-label">Prejuízo</td><td class="exec-val">${formatBRL(prejuizoExtra)}</td></tr>
-      <tr><td class="exec-label">Juros</td><td class="exec-val">${formatBRL(juros)}</td></tr>
-      <tr><td class="exec-label">Cancelamento</td><td class="exec-val ${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</td></tr>
-      <tr><td class="exec-label">Lucro Negativo</td><td class="exec-val ${lucroNegativo < 0 ? "num-neg" : ""}">${formatBRL(lucroNegativo)}</td></tr>
-      <tr><td class="exec-label">Disputa Ganha</td><td class="exec-val">${formatBRL(disputaGanha)}</td></tr>
+      <tr><th colspan="2" class="exec-th-teal" style="font-size:12.5px">DESPESAS E PREJUÍZOS (clique para detalhar)</th></tr>
+      <tr><td class="exec-label">${btnRow("despesa_fixa", "Despesa Fixa")}</td><td class="exec-val">${formatBRL(despFixa)}</td></tr>
+      <tr><td class="exec-label">${btnRow("despesa_pontual", "Despesa Pontual")}</td><td class="exec-val">${formatBRL(despPontual)}</td></tr>
+      <tr><td class="exec-label">${btnRow("retirada_fabrica", "Retirada Fábrica")}</td><td class="exec-val">${formatBRL(retiradaFabrica)}</td></tr>
+      <tr><td class="exec-label">${btnRow("entrega_local", "Entrega Local")}</td><td class="exec-val">${formatBRL(entregaLocal)}</td></tr>
+      <tr><td class="exec-label">${btnRow("prejuizo", "Prejuízo")}</td><td class="exec-val">${formatBRL(prejuizoExtra)}</td></tr>
+      <tr><td class="exec-label">${btnRow("juros", "Juros")}</td><td class="exec-val">${formatBRL(juros)}</td></tr>
+      <tr><td class="exec-label">${btnRow("cancelamento", "Cancelamento")}</td><td class="exec-val ${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</td></tr>
+      <tr><td class="exec-label">${btnRow("lucro_negativo", "Lucro Negativo")}</td><td class="exec-val ${lucroNegativo < 0 ? "num-neg" : ""}">${formatBRL(lucroNegativo)}</td></tr>
+      <tr><td class="exec-label">${btnRow("disputa_ganha", "Disputa Ganha")}</td><td class="exec-val">${formatBRL(disputaGanha)}</td></tr>
       <tr><td class="exec-label">Outros</td><td class="exec-val">${formatBRL(outros)}</td></tr>
       <tr class="exec-highlight"><td>Lucro Líquido</td><td class="${lucroLiqFinal < 0 ? "num-neg" : ""}">${formatBRL(lucroLiqFinal)}</td></tr>
       <tr class="exec-highlight"><td>Margem Líquida</td><td><span class="margin-badge ${getMarginColorClass(margemLiqFinal)}">${formatPct(margemLiqFinal)}</span></td></tr>
@@ -3095,7 +3119,8 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     `;
   }
 
-  document.getElementById("table-despesas-detalhe").innerHTML = `
+  const despDetEl = document.getElementById("table-despesas-detalhe");
+  if (despDetEl) despDetEl.innerHTML = `
     <thead>
       <tr>
         <th colspan="2" class="exec-th-teal">Despesas Fixas</th>
@@ -4306,6 +4331,94 @@ async function syncReturnsToGoogleSheet() {
     });
   } catch (_) {}
 }
+
+// Modal de detalhamento ao clicar em qualquer item de DESPESAS E PREJUIZOS
+function openExpenseDetailModal(key) {
+  const overlay = document.getElementById("expense-detail-overlay");
+  const titleEl = document.getElementById("expense-detail-title");
+  const tbody = document.getElementById("expense-detail-tbody");
+  const footer = document.getElementById("expense-detail-footer");
+  if (!overlay || !tbody) return;
+
+  const notesList = (state.noteData && Array.isArray(state.noteData.notes)) ? state.noteData.notes : [];
+  const orders = state.processedOrders || [];
+  let title = "Detalhes";
+  let items = [];
+
+  if (key === "despesa_fixa") {
+    title = "Despesas Fixas";
+    const fromNotes = notesList.filter(n => {
+      const nm = normalizeHeader(n.marcador || "");
+      return nm.includes("despesafixa") || nm.includes("gastofixo") || nm.includes("imposto");
+    });
+    items = fromNotes.length
+      ? fromNotes.map(n => ({ data: n.data || "-", desc: n.descricao || n.marcador, plat: n.plataforma || "-", valor: n.valor }))
+      : DEFAULT_DESPESAS_FIXAS.map(d => ({ data: "Mensal", desc: d.nome, plat: "-", valor: d.valor }));
+  } else if (key === "despesa_pontual") {
+    title = "Despesas Pontuais (inclui Uber)";
+    items = notesList.filter(n => {
+      const nm = normalizeHeader(n.marcador || "");
+      return nm.includes("gastopontual") || nm.includes("despesapontual") || nm.includes("uber");
+    }).map(n => ({ data: n.data || "-", desc: n.descricao || n.marcador, plat: n.plataforma || "-", valor: n.valor }));
+  } else if (key === "retirada_fabrica") {
+    title = "Retirada Fábrica";
+    items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("retiradafabrica"))
+      .map(n => ({ data: n.data || "-", desc: n.descricao || "Retirada Fábrica", plat: n.plataforma || "-", valor: n.valor }));
+  } else if (key === "entrega_local") {
+    title = "Entrega Local";
+    items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("entregalocal"))
+      .map(n => ({ data: n.data || "-", desc: n.descricao || "Entrega Local", plat: n.plataforma || "-", valor: n.valor }));
+  } else if (key === "prejuizo") {
+    title = "Prejuízos";
+    items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("prejuizo"))
+      .map(n => ({ data: n.data || "-", desc: n.descricao || "Prejuízo", plat: n.plataforma || "-", valor: n.valor }));
+  } else if (key === "juros") {
+    title = "Juros";
+    items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("juros"))
+      .map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
+  } else if (key === "cancelamento") {
+    title = "Cancelamentos";
+    items = orders.filter(o => String(o.situacao || "").toLowerCase().includes("canc"))
+      .map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.lucroLiq }));
+  } else if (key === "lucro_negativo") {
+    title = "Pedidos com Lucro Negativo";
+    items = orders.filter(o => o.lucroLiq < 0)
+      .map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.lucroLiq }));
+  } else if (key === "disputa_ganha") {
+    title = "Disputas Ganhas";
+    items = orders.filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha"))
+      .map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.recebido }));
+  }
+
+  titleEl.textContent = title;
+  const total = items.reduce((a, it) => a + (Number(it.valor) || 0), 0);
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">Nenhum lançamento encontrado para ${title} no mês ${state.activeMonth}.</td></tr>`;
+  } else {
+    tbody.innerHTML = items.map(it => `
+      <tr>
+        <td style="white-space:nowrap">${it.data}</td>
+        <td style="text-align:left">${it.desc}</td>
+        <td>${it.plat}</td>
+        <td class="${it.valor < 0 ? "num-neg" : ""}">${formatBRL(it.valor)}</td>
+      </tr>
+    `).join("");
+  }
+  if (footer) footer.textContent = `Total (${items.length} item(ns)): ${formatBRL(total)}`;
+  overlay.hidden = false;
+}
+
+document.getElementById("table-resumo-mensal")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-expense-detail]");
+  if (!btn) return;
+  openExpenseDetailModal(btn.dataset.expenseDetail);
+});
+document.getElementById("expense-detail-close")?.addEventListener("click", () => {
+  document.getElementById("expense-detail-overlay").hidden = true;
+});
+document.getElementById("expense-detail-overlay")?.addEventListener("click", e => {
+  if (e.target.id === "expense-detail-overlay") e.target.hidden = true;
+});
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)

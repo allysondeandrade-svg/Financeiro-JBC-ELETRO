@@ -1407,6 +1407,22 @@ body {
   50% { transform: translateX(2px); }
 }
 
+.exec-detail-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(15, 23, 42, 0.45);
+  text-underline-offset: 3px;
+}
+
+.exec-detail-btn:hover {
+  color: var(--primary);
+  text-decoration: underline solid var(--primary);
+}
+
 
 
 

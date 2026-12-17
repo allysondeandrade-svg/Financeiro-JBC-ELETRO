@@ -135,13 +135,6 @@
         </div>
       </div>
 
-      <!-- Despesas Fixas | Despesas Pontuais | Prejuizos -->
-      <div class="exec-card" style="margin-bottom:16px">
-        <div class="table-scroll">
-          <table class="exec-table" id="table-despesas-detalhe"></table>
-        </div>
-      </div>
-
       <!-- M10 Entregas | Trafego | Prejuizos por Plataforma -->
       <div class="exec-card" style="margin-bottom:16px">
         <div class="table-scroll">
@@ -741,9 +734,33 @@
     </div>
   </div>
 
+  <!-- Modal de detalhes das despesas/prejuizos (Resumo Geral) -->
+  <div id="expense-detail-overlay" class="popup-overlay" hidden>
+    <div class="popup-box" style="max-width:640px;width:92%;text-align:left" role="dialog" aria-modal="true">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 id="expense-detail-title" style="margin:0">Detalhes</h3>
+        <button id="expense-detail-close" class="btn btn-secondary btn-sm" type="button">Fechar</button>
+      </div>
+      <div class="table-scroll" style="max-height:380px;overflow:auto">
+        <table class="orders-table">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Descrição / Nome</th>
+              <th>Plataforma</th>
+              <th>Valor</th>
+            </tr>
+          </thead>
+          <tbody id="expense-detail-tbody"></tbody>
+        </table>
+      </div>
+      <div id="expense-detail-footer" style="margin-top:12px;text-align:right;font-weight:700"></div>
+    </div>
+  </div>
+
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261217a"></script>
+  <script src="app.js?v=20261217b"></script>
 </body>
 </html>
