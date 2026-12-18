@@ -4738,15 +4738,33 @@ function buildBasePriceBySku(orders) {
   return base;
 }
 
+function extractKitSizeFromSku(sku) {
+  const m = String(sku || "").match(/\b(\d+)\s*un\b/i);
+  if (!m) return 1;
+  const n = parseInt(m[1], 10);
+  return (n >= 2 && n <= 100) ? n : 1;
+}
+
 function getQuantitySuggestion(order, basePriceBySku) {
   if (!order || !order.pedido) return null;
   if (state.qtySuggestionDismissed && state.qtySuggestionDismissed[order.pedido]) return null;
   if (Number(order.unid) !== 1) return null;
 
-  // 1) UpSeller (Quantidade de Produtos)
+  const kitSize = extractKitSizeFromSku(order.produto);
+
+  // 1) UpSeller (Quantidade de Produtos dividida pelo tamanho do kit no SKU)
   const upQty = state.upsellerQtyMap ? Number(state.upsellerQtyMap[order.pedido] || 0) : 0;
-  if (upQty >= 2 && upQty <= 20) {
-    return { qty: Math.round(upQty), reason: `UpSeller indica ${Math.round(upQty)} un` };
+  if (upQty >= 2 && upQty <= 200) {
+    const kits = upQty / kitSize;
+    const roundedKits = Math.round(kits);
+    if (roundedKits >= 2 && roundedKits <= 20 && Math.abs(kits - roundedKits) <= 0.05) {
+      const reason = kitSize > 1
+        ? `UpSeller indica ${upQty} peças (${roundedKits}× kit de ${kitSize} un)`
+        : `UpSeller indica ${roundedKits} un`;
+      return { qty: roundedKits, reason };
+    }
+    // Se upQty == kitSize (ex.: 2 pecas para "Queim 2 un"), ja e 1 kit exato -> nao sugere nada
+    if (kitSize > 1 && Math.abs(kits - 1) <= 0.05) return null;
   }
 
   const skuLower = String(order.produto || "").trim().toLowerCase();
