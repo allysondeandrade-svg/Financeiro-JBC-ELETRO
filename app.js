@@ -107,6 +107,7 @@ const state = {
   upsellerMap: {},    // { cod_pedido: metodo_envio }
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
   upsellerQtyMap: {}, // { cod_pedido: quantidade }
+  upsellerRowCountMap: {}, // { cod_pedido: qtd_linhas_no_upseller }
   upsellerPriceMap: {}, // { cod_pedido: valor_total_produtos }
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
@@ -709,6 +710,7 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     state.upsellerMap = {};
     state.upsellerSkuMap = {};
     state.upsellerQtyMap = {};
+    state.upsellerRowCountMap = {};
     state.upsellerPriceMap = {};
     state.upsellerTrackToOrderMap = {};
     let count = 0;
@@ -745,6 +747,7 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
         if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
         if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
         if (valProd > 0 && !state.upsellerPriceMap[k]) state.upsellerPriceMap[k] = valProd;
+        state.upsellerRowCountMap[k] = (state.upsellerRowCountMap[k] || 0) + 1;
       });
       if (env) count++;
       if (skuArm) skuCount++;
@@ -1101,6 +1104,7 @@ async function handleBulkFiles(fileList) {
         state.upsellerMap = {};
         state.upsellerSkuMap = {};
         state.upsellerQtyMap = {};
+        state.upsellerRowCountMap = {};
         state.upsellerPriceMap = {};
         let count = 0;
         let skuCount = 0;
@@ -1124,6 +1128,7 @@ async function handleBulkFiles(fileList) {
             if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
             if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
             if (valProd > 0 && !state.upsellerPriceMap[k]) state.upsellerPriceMap[k] = valProd;
+            state.upsellerRowCountMap[k] = (state.upsellerRowCountMap[k] || 0) + 1;
           });
           if (env) count++;
           if (skuArm) skuCount++;
@@ -1406,21 +1411,34 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // PROCV custo (D; S:T; 2; 0)
     const custoUnit = sku ? (state.costMap[sku.toLowerCase()] || 0) : 0;
 
-    // Quantidade (Unid): 1º planilha de vendas -> 2º UpSeller Qtd (dividida pelo tamanho do kit no SKU) -> 3º Oquesobra (CUSTO P. / Custo Unitario)
+    // Para Mercado Livre, prioriza Valor Total de Produtos do UpSeller (evita frete/cupom no GROSS_AMOUNT)
+    const upPrice = state.upsellerPriceMap[r.pedido] || (r.altPedido ? state.upsellerPriceMap[r.altPedido] : 0) || 0;
+    const preco = (r.useUpsellerPrice && upPrice > 0) ? upPrice : r.preco;
+
+    // Quantidade (Unid): 1º planilha de vendas -> 2º UpSeller Qtd (apenas se pedido tiver 1 linha no UpSeller e dividido pelo kit) -> 3º Oquesobra (CUSTO P. / Custo Unitario)
     const kitSize = extractKitSizeFromSku(sku);
     let unid = r.unid > 1 ? r.unid : 1;
+    const upRowsCount = Number((state.upsellerRowCountMap && (state.upsellerRowCountMap[r.pedido] || (r.altPedido ? state.upsellerRowCountMap[r.altPedido] : 0))) || 1);
     const upQtyRaw = Number(state.upsellerQtyMap[r.pedido] || (r.altPedido ? state.upsellerQtyMap[r.altPedido] : 0) || 0);
-    if (unid === 1 && upQtyRaw > 1) {
+    if (unid === 1 && upRowsCount <= 1 && upQtyRaw > 1) {
+      let cand = 1;
       const kits = upQtyRaw / kitSize;
       if (kits >= 1 && Math.abs(kits - Math.round(kits)) < 0.05) {
-        unid = Math.round(kits);
+        cand = Math.round(kits);
       } else if (kitSize === 1) {
-        unid = upQtyRaw;
+        cand = upQtyRaw;
+      }
+      // Trava de sanidade: nunca multiplicar se (Qtd * Custo) > Preco * 1.15
+      if (cand > 1 && !(custoUnit > 0 && preco > 0 && (cand * custoUnit) > (preco * 1.15))) {
+        unid = cand;
       }
     } else if (unid === 1 && sale && sale.custoP > 0 && custoUnit > 0) {
       const ratio = sale.custoP / custoUnit;
       if (ratio >= 1.5 && Math.abs(ratio - Math.round(ratio)) < 0.08) {
-        unid = Math.round(ratio);
+        const cand = Math.round(ratio);
+        if (cand > 1 && !(custoUnit > 0 && preco > 0 && (cand * custoUnit) > (preco * 1.15))) {
+          unid = cand;
+        }
       }
     }
 
@@ -1432,10 +1450,6 @@ document.getElementById("btn-process").addEventListener("click", async () => {
 
     // Lucro Liq (I) = G - H
     const lucroLiq = lucroBruto - comissao;
-
-    // Para Mercado Livre, prioriza Valor Total de Produtos do UpSeller (evita frete/cupom no GROSS_AMOUNT)
-    const upPrice = state.upsellerPriceMap[r.pedido] || (r.altPedido ? state.upsellerPriceMap[r.altPedido] : 0) || 0;
-    const preco = (r.useUpsellerPrice && upPrice > 0) ? upPrice : r.preco;
 
     // Margem (N) = I / E
     const margem = preco > 0 ? lucroLiq / preco : 0;
@@ -1720,6 +1734,7 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_map", JSON.stringify(state.upsellerMap));
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_upseller_qty_map", JSON.stringify(state.upsellerQtyMap));
+  safeSet("jbc_upseller_row_count_map", JSON.stringify(state.upsellerRowCountMap || {}));
   safeSet("jbc_upseller_price_map", JSON.stringify(state.upsellerPriceMap));
   safeSet("jbc_upseller_track_map_v1", JSON.stringify(state.upsellerTrackToOrderMap || {}));
   safeSet("jbc_order_to_track_map_v1", JSON.stringify(state.orderToTrackMap || {}));
@@ -1808,6 +1823,11 @@ function loadFromLocalStorage() {
     if (savedUpsellerQty) {
       const parsed = JSON.parse(savedUpsellerQty);
       if (parsed && typeof parsed === "object") state.upsellerQtyMap = parsed;
+    }
+    const savedUpsellerRowCount = localStorage.getItem("jbc_upseller_row_count_map");
+    if (savedUpsellerRowCount) {
+      const parsed = JSON.parse(savedUpsellerRowCount);
+      if (parsed && typeof parsed === "object") state.upsellerRowCountMap = parsed;
     }
     const savedUpsellerPrice = localStorage.getItem("jbc_upseller_price_map");
     if (savedUpsellerPrice) {
