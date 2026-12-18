@@ -1406,10 +1406,17 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // PROCV custo (D; S:T; 2; 0)
     const custoUnit = sku ? (state.costMap[sku.toLowerCase()] || 0) : 0;
 
-    // Quantidade (Unid): 1º planilha de vendas -> 2º UpSeller Qtd -> 3º Oquesobra (CUSTO P. / Custo Unitario)
+    // Quantidade (Unid): 1º planilha de vendas -> 2º UpSeller Qtd (dividida pelo tamanho do kit no SKU) -> 3º Oquesobra (CUSTO P. / Custo Unitario)
+    const kitSize = extractKitSizeFromSku(sku);
     let unid = r.unid > 1 ? r.unid : 1;
-    if (unid === 1 && state.upsellerQtyMap[r.pedido] > 1) {
-      unid = state.upsellerQtyMap[r.pedido];
+    const upQtyRaw = Number(state.upsellerQtyMap[r.pedido] || (r.altPedido ? state.upsellerQtyMap[r.altPedido] : 0) || 0);
+    if (unid === 1 && upQtyRaw > 1) {
+      const kits = upQtyRaw / kitSize;
+      if (kits >= 1 && Math.abs(kits - Math.round(kits)) < 0.05) {
+        unid = Math.round(kits);
+      } else if (kitSize === 1) {
+        unid = upQtyRaw;
+      }
     } else if (unid === 1 && sale && sale.custoP > 0 && custoUnit > 0) {
       const ratio = sale.custoP / custoUnit;
       if (ratio >= 1.5 && Math.abs(ratio - Math.round(ratio)) < 0.08) {
