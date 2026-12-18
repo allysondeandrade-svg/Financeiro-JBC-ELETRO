@@ -108,7 +108,6 @@ const state = {
   upsellerSkuMap: {}, // { cod_pedido: sku_armazem }
   upsellerQtyMap: {}, // { cod_pedido: quantidade }
   upsellerPriceMap: {}, // { cod_pedido: valor_total_produtos }
-  upsellerItemsMap: {}, // { cod_pedido: [{ sku, qty, price }] }
   returnsMap: {},     // { cod_pedido: { pedido, plataforma, status, solucao, motivo, sku, valorFinal } }
   amazonRefundFeeMap: {}, // { cod_pedido: estorno_tarifa_amazon }
   importChecklist: {}, // { [month]: { _oquesobra, _upseller, [platform]: { sales, returns } } }
@@ -711,7 +710,6 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
     state.upsellerSkuMap = {};
     state.upsellerQtyMap = {};
     state.upsellerPriceMap = {};
-    state.upsellerItemsMap = {};
     state.upsellerTrackToOrderMap = {};
     let count = 0;
     let skuCount = 0;
@@ -747,16 +745,6 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
         if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
         if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
         if (valProd > 0 && !state.upsellerPriceMap[k]) state.upsellerPriceMap[k] = valProd;
-        if (skuArm) {
-          if (!state.upsellerItemsMap[k]) state.upsellerItemsMap[k] = [];
-          const existingIt = state.upsellerItemsMap[k].find(it => it.sku.toLowerCase() === skuArm.toLowerCase());
-          if (existingIt) {
-            existingIt.qty += (qtyUp > 0 ? Math.round(qtyUp) : 1);
-            if (valProd > 0) existingIt.price += valProd;
-          } else {
-            state.upsellerItemsMap[k].push({ sku: skuArm, qty: qtyUp > 0 ? Math.round(qtyUp) : 1, price: valProd > 0 ? valProd : 0 });
-          }
-        }
       });
       if (env) count++;
       if (skuArm) skuCount++;
@@ -1114,7 +1102,6 @@ async function handleBulkFiles(fileList) {
         state.upsellerSkuMap = {};
         state.upsellerQtyMap = {};
         state.upsellerPriceMap = {};
-        state.upsellerItemsMap = {};
         let count = 0;
         let skuCount = 0;
         for (let r = upsellerHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
@@ -1137,16 +1124,6 @@ async function handleBulkFiles(fileList) {
             if (skuArm && !state.upsellerSkuMap[k]) state.upsellerSkuMap[k] = skuArm;
             if (qtyUp > 0 && !state.upsellerQtyMap[k]) state.upsellerQtyMap[k] = Math.round(qtyUp);
             if (valProd > 0 && !state.upsellerPriceMap[k]) state.upsellerPriceMap[k] = valProd;
-            if (skuArm) {
-              if (!state.upsellerItemsMap[k]) state.upsellerItemsMap[k] = [];
-              const existingIt = state.upsellerItemsMap[k].find(it => it.sku.toLowerCase() === skuArm.toLowerCase());
-              if (existingIt) {
-                existingIt.qty += (qtyUp > 0 ? Math.round(qtyUp) : 1);
-                if (valProd > 0) existingIt.price += valProd;
-              } else {
-                state.upsellerItemsMap[k].push({ sku: skuArm, qty: qtyUp > 0 ? Math.round(qtyUp) : 1, price: valProd > 0 ? valProd : 0 });
-              }
-            }
           });
           if (env) count++;
           if (skuArm) skuCount++;
@@ -1372,40 +1349,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     }
   }
 
-  // Desmembramento automatico de pedidos com 2+ SKUs diferentes no UpSeller
-  const rawCounts = {};
-  rowsToProcess.forEach(r => { rawCounts[r.pedido] = (rawCounts[r.pedido] || 0) + 1; });
-  const expandedRows = [];
-  rowsToProcess.forEach(r => {
-    const upItems = (state.upsellerItemsMap && (state.upsellerItemsMap[r.pedido] || (r.altPedido ? state.upsellerItemsMap[r.altPedido] : null))) || null;
-    if (rawCounts[r.pedido] === 1 && upItems && upItems.length >= 2) {
-      const weights = upItems.map(it => {
-        const kSz = extractKitSizeFromSku(it.sku);
-        const adjQ = (it.qty > 1 && kSz > 1 && Math.abs((it.qty / kSz) - Math.round(it.qty / kSz)) < 0.05) ? Math.round(it.qty / kSz) : (it.qty || 1);
-        const cUnit = state.costMap[it.sku.toLowerCase()] || 0;
-        const w = it.price > 0 ? it.price : (cUnit > 0 ? cUnit * adjQ : adjQ);
-        return { it, adjQ, w };
-      });
-      const sumW = weights.reduce((s, x) => s + x.w, 0);
-      weights.forEach(({ it, adjQ, w }) => {
-        const ratio = sumW > 0 ? (w / sumW) : (1 / weights.length);
-        expandedRows.push({
-          ...r,
-          _forcedSku: it.sku,
-          _forcedUnid: adjQ,
-          preco: Number(((r.useUpsellerPrice && it.price > 0) ? it.price : (r.preco * ratio)).toFixed(2)),
-          recebido: Number((r.recebido * ratio).toFixed(2)),
-          useOquesobraLiq: false,
-          useUpsellerPrice: false
-        });
-      });
-    } else {
-      expandedRows.push(r);
-    }
-  });
-  rowsToProcess = expandedRows;
-
-  // Contagem de ocorrencias para regra de duplicidade (icone de clone)
+  // Contagem de ocorrencias para regra de duplicidade (X vermelho)
   const counts = {};
   rowsToProcess.forEach(r => {
     counts[r.pedido] = (counts[r.pedido] || 0) + 1;
@@ -1416,8 +1360,8 @@ document.getElementById("btn-process").addEventListener("click", async () => {
 
   const processed = rowsToProcess.map(r => {
     const sale = state.salesMap[r.pedido];
-    // Prioridade SKU: 0º Multi-item UpSeller -> 1º Oquesobra -> 2º UpSeller SKU (Armazem) -> 3º Propria plataforma
-    let sku = r._forcedSku || (sale ? sale.sku : "");
+    // Prioridade SKU: 1º Oquesobra -> 2º UpSeller SKU (Armazem) -> 3º Propria plataforma
+    let sku = sale ? sale.sku : "";
     let skuFromPlatform = false;
     if (!sku && state.upsellerSkuMap[r.pedido]) {
       sku = state.upsellerSkuMap[r.pedido];
@@ -1462,11 +1406,11 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     // PROCV custo (D; S:T; 2; 0)
     const custoUnit = sku ? (state.costMap[sku.toLowerCase()] || 0) : 0;
 
-    // Quantidade (Unid): 0º Multi-item -> 1º planilha de vendas -> 2º UpSeller Qtd (dividida pelo tamanho do kit no SKU) -> 3º Oquesobra (CUSTO P. / Custo Unitario)
+    // Quantidade (Unid): 1º planilha de vendas -> 2º UpSeller Qtd (dividida pelo tamanho do kit no SKU) -> 3º Oquesobra (CUSTO P. / Custo Unitario)
     const kitSize = extractKitSizeFromSku(sku);
-    let unid = r._forcedUnid ? r._forcedUnid : (r.unid > 1 ? r.unid : 1);
+    let unid = r.unid > 1 ? r.unid : 1;
     const upQtyRaw = Number(state.upsellerQtyMap[r.pedido] || (r.altPedido ? state.upsellerQtyMap[r.altPedido] : 0) || 0);
-    if (!r._forcedUnid && unid === 1 && upQtyRaw > 1) {
+    if (unid === 1 && upQtyRaw > 1) {
       const kits = upQtyRaw / kitSize;
       if (kits >= 1 && Math.abs(kits - Math.round(kits)) < 0.05) {
         unid = Math.round(kits);
@@ -1777,7 +1721,6 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_sku_map", JSON.stringify(state.upsellerSkuMap));
   safeSet("jbc_upseller_qty_map", JSON.stringify(state.upsellerQtyMap));
   safeSet("jbc_upseller_price_map", JSON.stringify(state.upsellerPriceMap));
-  safeSet("jbc_upseller_items_map", JSON.stringify(state.upsellerItemsMap || {}));
   safeSet("jbc_upseller_track_map_v1", JSON.stringify(state.upsellerTrackToOrderMap || {}));
   safeSet("jbc_order_to_track_map_v1", JSON.stringify(state.orderToTrackMap || {}));
   safeSet("jbc_m10_applied_v1", JSON.stringify(state.m10AppliedMap || {}));
@@ -1870,11 +1813,6 @@ function loadFromLocalStorage() {
     if (savedUpsellerPrice) {
       const parsed = JSON.parse(savedUpsellerPrice);
       if (parsed && typeof parsed === "object") state.upsellerPriceMap = parsed;
-    }
-    const savedUpsellerItems = localStorage.getItem("jbc_upseller_items_map");
-    if (savedUpsellerItems) {
-      const parsed = JSON.parse(savedUpsellerItems);
-      if (parsed && typeof parsed === "object") state.upsellerItemsMap = parsed;
     }
     const savedReturns = localStorage.getItem("jbc_returns_map");
     if (savedReturns) {
