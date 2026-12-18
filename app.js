@@ -2438,6 +2438,7 @@ function renderPlatformDetail() {
   delSelect.value = curDel;
 
   renderDetailOrdersTable(allOrders);
+  renderDetailDeliveryChart(allOrders);
 }
 
 function ensureNewDetailColsSynced() {
@@ -3069,6 +3070,7 @@ function renderOverviewPage() {
   const delTotal = delEntries.reduce((acc, [, v]) => acc + v, 0);
   const delPalette = ["#5c1133", "#2563eb", "#f59e0b", "#16a34a", "#dc2626", "#7c3aed", "#0891b2", "#6b7280"];
   if (chartInstances.deliveries) chartInstances.deliveries.destroy();
+  renderSummaryDeliveryGroupCharts(state.processedOrders);
   chartInstances.deliveries = new Chart(document.getElementById("chart-deliveries"), {
     type: "doughnut",
     data: {
@@ -5123,6 +5125,142 @@ document.getElementById("file-detail-m10")?.addEventListener("change", async e =
   await handleM10EntregasFiles(e.target.files, null);
   e.target.value = "";
 });
+
+let _detailDeliveryChart = null;
+let _summaryDeliveryGroupCharts = [];
+
+const DELIVERY_CHART_PALETTE = [
+  "#2563eb", "#f97316", "#16a34a", "#8b5cf6", "#ec4899",
+  "#0d9488", "#eab308", "#ef4444", "#6366f1", "#64748b"
+];
+
+function renderDetailDeliveryChart(orders) {
+  const canvas = document.getElementById("chart-detail-delivery");
+  if (!canvas || typeof Chart === "undefined") return;
+  if (_detailDeliveryChart) {
+    _detailDeliveryChart.destroy();
+    _detailDeliveryChart = null;
+  }
+  const counts = {};
+  (orders || []).forEach(o => {
+    const key = (o.entrega || "(Sem entrega)").trim() || "(Sem entrega)";
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const total = entries.reduce((a, e) => a + e[1], 0);
+  if (!total) return;
+
+  _detailDeliveryChart = new Chart(canvas.getContext("2d"), {
+    type: "doughnut",
+    data: {
+      labels: entries.map(([k, v]) => `${k} (${((v / total) * 100).toFixed(1).replace(".", ",")}%)`),
+      datasets: [{
+        data: entries.map(e => e[1]),
+        backgroundColor: entries.map((_, i) => DELIVERY_CHART_PALETTE[i % DELIVERY_CHART_PALETTE.length]),
+        borderWidth: 2,
+        borderColor: "#ffffff"
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "58%",
+      plugins: {
+        legend: {
+          position: "right",
+          labels: { boxWidth: 10, font: { size: 11, family: "Montserrat" }, padding: 8 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.raw} pedido(s) (${((ctx.raw / total) * 100).toFixed(1).replace(".", ",")}%)`
+          }
+        }
+      }
+    }
+  });
+}
+
+function getPlatformFamily(marketplaceName) {
+  const s = String(marketplaceName || "").toLowerCase();
+  if (s.includes("shopee")) return "Shopee";
+  if (s.includes("mercado livre")) return "Mercado Livre";
+  if (s.includes("amazon")) return "Amazon";
+  if (s.includes("magalu")) return "Magalu";
+  if (s.includes("facebook")) return "Facebook";
+  return marketplaceName || "Outros";
+}
+
+function renderSummaryDeliveryGroupCharts(orders) {
+  const grid = document.getElementById("summary-delivery-charts-grid");
+  if (!grid || typeof Chart === "undefined") return;
+
+  _summaryDeliveryGroupCharts.forEach(c => c.destroy());
+  _summaryDeliveryGroupCharts = [];
+
+  const families = {};
+  (orders || []).forEach(o => {
+    const fam = getPlatformFamily(o.marketplace);
+    if (!families[fam]) families[fam] = {};
+    const ent = (o.entrega || "(Sem entrega)").trim() || "(Sem entrega)";
+    families[fam][ent] = (families[fam][ent] || 0) + 1;
+  });
+
+  const orderPref = ["Shopee", "Mercado Livre", "Amazon", "Magalu", "Facebook"];
+  const famKeys = Object.keys(families).sort((a, b) => {
+    const ia = orderPref.indexOf(a);
+    const ib = orderPref.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  if (!famKeys.length) {
+    grid.innerHTML = `<div class="muted">Sem pedidos carregados para exibir gráficos de entrega.</div>`;
+    return;
+  }
+
+  grid.innerHTML = famKeys.map((fam, idx) => {
+    const totalFam = Object.values(families[fam]).reduce((a, v) => a + v, 0);
+    return `<div class="chart-card">
+      <h3>${fam} — Entregas (${totalFam} pedidos)</h3>
+      <div class="chart-wrap" style="height:210px"><canvas id="chart-fam-del-${idx}"></canvas></div>
+    </div>`;
+  }).join("");
+
+  famKeys.forEach((fam, idx) => {
+    const canvas = document.getElementById(`chart-fam-del-${idx}`);
+    if (!canvas) return;
+    const entries = Object.entries(families[fam]).sort((a, b) => b[1] - a[1]);
+    const total = entries.reduce((a, e) => a + e[1], 0);
+    const chart = new Chart(canvas.getContext("2d"), {
+      type: "doughnut",
+      data: {
+        labels: entries.map(([k, v]) => `${k} (${((v / total) * 100).toFixed(1).replace(".", ",")}%)`),
+        datasets: [{
+          data: entries.map(e => e[1]),
+          backgroundColor: entries.map((_, i) => DELIVERY_CHART_PALETTE[i % DELIVERY_CHART_PALETTE.length]),
+          borderWidth: 2,
+          borderColor: "#ffffff"
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "55%",
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { boxWidth: 10, font: { size: 11, family: "Montserrat" }, padding: 8 }
+          },
+          tooltip: {
+            callbacks: {
+              label: ctx => ` ${ctx.raw} pedido(s) (${((ctx.raw / total) * 100).toFixed(1).replace(".", ",")}%)`
+            }
+          }
+        }
+      }
+    });
+    _summaryDeliveryGroupCharts.push(chart);
+  });
+}
 
 // =========================================================
 // INICIALIZACAO FINAL (apos todas as constantes e listeners)

@@ -166,6 +166,12 @@
         </div>
       </div>
 
+      <!-- Formas de Entrega Agrupadas por Familia de Plataforma -->
+      <div style="margin-top:20px;margin-bottom:10px">
+        <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--text)">Formas de Entrega por Plataforma (%)</h3>
+      </div>
+      <div id="summary-delivery-charts-grid" class="charts-grid" style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr))"></div>
+
       <!-- Rankings de Produtos -->
       <div class="insights-grid" style="margin-top:16px">
         <div class="insight-card">
@@ -532,7 +538,8 @@
           <div id="insight-loss-products" class="insight-list"></div>
         </div>
         <div class="insight-card">
-          <h3>Resumo por Tipo de Entrega</h3>
+          <h3>Resumo por Tipo de Entrega (%)</h3>
+          <div style="height:175px;margin-bottom:10px;position:relative"><canvas id="chart-detail-delivery"></canvas></div>
           <div id="insight-deliveries" class="insight-list"></div>
         </div>
       </div>
@@ -799,6 +806,6 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261217s"></script>
+  <script src="app.js?v=20261217t"></script>
 </body>
 </html>
