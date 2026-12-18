@@ -3223,15 +3223,20 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   const hasNotes = notesList.length > 0;
   let noteEntregaLocal = 0, noteDespPontual = 0, notePrejuizo = 0, noteDespFixa = 0, noteRetFab = 0, noteUber = 0, noteJuros = 0;
   const noteM10ByPlat = {};
+  const isNoteJuros = (n) => {
+    const nm = normalizeHeader(n.marcador || "");
+    const nd = normalizeHeader(n.descricao || "");
+    return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao")));
+  };
   notesList.forEach(n => {
     const nm = normalizeHeader(n.marcador || "");
     const v = Number(n.valor) || 0;
     if (nm.includes("entregalocal")) noteEntregaLocal += v;
     else if (nm.includes("gastopontual") || nm.includes("despesapontual") || nm.includes("uber")) noteDespPontual += v;
+    else if (isNoteJuros(n)) noteJuros += v;
     else if (nm.includes("prejuizo")) notePrejuizo += v;
     else if (nm.includes("despesafixa") || nm.includes("gastofixo") || nm.includes("imposto")) noteDespFixa += v;
     else if (nm.includes("retiradafabrica")) noteRetFab += v;
-    else if (nm.includes("juros")) noteJuros += v;
     else if (nm.includes("envioproprio") && !String(n.pedido || "").trim()) {
       const pName = String(n.plataforma || "").trim();
       if (pName && pName !== "-") {
@@ -3249,10 +3254,15 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   const prejuizoExtra = hasNotes ? notePrejuizo : 212.00;
   const juros = hasNotes ? noteJuros : 1578.09;
 
-  // Calcula dinamicamente se houver pedidos carregados
-  const cancelamento = orders.length
-    ? orders.filter(o => String(o.situacao || "").toLowerCase().includes("canc")).reduce((a, o) => a + o.lucroLiq, 0)
-    : -1418.27;
+  // Cancelamento: soma dos valores negativos de todas as devolucoes
+  const negativeReturns = Object.values(state.returnsMap || {})
+    .map(ret => {
+      const ord = orders.find(o => o.pedido === ret.pedido);
+      const val = (Number(ret.valorFinal) < 0) ? Number(ret.valorFinal) : (ord && ord.recebido < 0 ? ord.recebido : 0);
+      return { pedido: ret.pedido, sku: ret.sku || (ord ? ord.produto : "-"), plat: ret.plataforma || (ord ? ord.marketplace : "-"), valor: val };
+    })
+    .filter(x => x.valor < 0);
+  const cancelamento = negativeReturns.reduce((a, x) => a + x.valor, 0);
   const lucroNegativo = orders.length
     ? orders.filter(o => o.lucroLiq < 0).reduce((a, o) => a + o.lucroLiq, 0)
     : -925.02;
@@ -4929,16 +4939,27 @@ function openExpenseDetailModal(key) {
       .map(n => ({ data: n.data || "-", desc: n.descricao || "Entrega Local", plat: n.plataforma || "-", valor: n.valor }));
   } else if (key === "prejuizo") {
     title = "Prejuízos";
-    items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("prejuizo"))
-      .map(n => ({ data: n.data || "-", desc: n.descricao || "Prejuízo", plat: n.plataforma || "-", valor: n.valor }));
+    items = notesList.filter(n => {
+      const nm = normalizeHeader(n.marcador || "");
+      const nd = normalizeHeader(n.descricao || "");
+      return nm.includes("prejuizo") && !nd.includes("juros") && !nd.includes("antecipacao");
+    }).map(n => ({ data: n.data || "-", desc: n.descricao || "Prejuízo", plat: n.plataforma || "-", valor: n.valor }));
   } else if (key === "juros") {
-    title = "Juros";
-    items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("juros"))
-      .map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
+    title = "Juros / Antecipação";
+    items = notesList.filter(n => {
+      const nm = normalizeHeader(n.marcador || "");
+      const nd = normalizeHeader(n.descricao || "");
+      return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao")));
+    }).map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
   } else if (key === "cancelamento") {
-    title = "Cancelamentos";
-    items = orders.filter(o => String(o.situacao || "").toLowerCase().includes("canc"))
-      .map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.lucroLiq }));
+    title = "Cancelamentos (Devoluções Negativas)";
+    items = Object.values(state.returnsMap || {})
+      .map(ret => {
+        const ord = orders.find(o => o.pedido === ret.pedido);
+        const val = (Number(ret.valorFinal) < 0) ? Number(ret.valorFinal) : (ord && ord.recebido < 0 ? ord.recebido : 0);
+        return { data: ret.pedido, desc: `${ret.sku || (ord ? ord.produto : "-")} (${ret.status || "Devolução"})`, plat: ret.plataforma || (ord ? ord.marketplace : "-"), valor: val };
+      })
+      .filter(x => x.valor < 0);
   } else if (key === "lucro_negativo") {
     title = "Pedidos com Lucro Negativo";
     items = orders.filter(o => o.lucroLiq < 0)
