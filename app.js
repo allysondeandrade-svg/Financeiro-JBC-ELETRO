@@ -4996,12 +4996,11 @@ async function handleShopeeAceleraFiles(fileList, statusEl) {
   if (statusEl) statusEl.textContent = msg;
   appendLog(`[Shopee Acelera] ${msg}`);
   if (typeof showConfirmPopup === "function") {
-    showConfirmPopup({
-      title: updatedCount > 0 ? "Shopee Acelera aplicado!" : "Shopee Acelera lido",
-      message: msg,
-      confirmText: "OK",
-      cancelText: ""
-    });
+    showConfirmPopup(
+      updatedCount > 0 ? "Shopee Acelera aplicado!" : "Shopee Acelera lido",
+      msg,
+      "OK"
+    );
   }
 }
 
@@ -5104,14 +5103,13 @@ async function handleM10EntregasFiles(fileList, statusEl) {
   if (statusEl) statusEl.textContent = msg;
   appendLog(`[M10 Entregas] ${msg}`);
   if (typeof showConfirmPopup === "function") {
-    showConfirmPopup({
-      title: updatedCount > 0 ? "M10 Entregas aplicada!" : "M10 Entregas lida",
-      message: Object.keys(trackMap).length === 0
-        ? "Suba primeiro a planilha do UpSeller com a coluna 'Nº de Rastreio' para cruzar os códigos da M10."
+    showConfirmPopup(
+      updatedCount > 0 ? "M10 Entregas aplicada!" : "M10 Entregas lida",
+      Object.keys(trackMap).length === 0
+        ? "Suba primeiro a planilha do UpSeller com a coluna 'Nº de Rastreio' (ou a planilha do ML com 'shipping_id') para cruzar os códigos da M10."
         : msg,
-      confirmText: "OK",
-      cancelText: ""
-    });
+      "OK"
+    );
   }
 }
 
