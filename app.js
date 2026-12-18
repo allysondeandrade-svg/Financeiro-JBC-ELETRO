@@ -4514,6 +4514,78 @@ document.getElementById("checklist-file-m10")?.addEventListener("change", e => {
   renderChecklistPage();
 });
 
+function identifyPlanilhaFromFileName(fileName) {
+  const low = String(fileName || "").toLowerCase();
+  let loja = "JBC";
+  if (/\biza\b|izabela/.test(low)) loja = "Izabela";
+  else if (/\bjere\b|jeremias/.test(low)) loja = "Jeremias";
+  else if (/\bali\b|allyson/.test(low)) loja = "Allyson";
+  else if (/\bjoh\b|johnathan/.test(low)) loja = "Johnathan";
+  else if (/\bjbc\b/.test(low)) loja = "JBC";
+
+  if (/reserve[-_ ]?release/.test(low)) {
+    return { platform: `Mercado Livre ${loja}`, kind: "sales" };
+  }
+  if (/after[-_ ]?collection/.test(low)) {
+    return { platform: `Mercado Livre ${loja}`, kind: "returns" };
+  }
+  if (/acelera/.test(low)) {
+    return { platform: `Shopee ${loja}`, kind: "sales", isAcelera: true };
+  }
+  if (/income/.test(low)) {
+    return { platform: `Shopee ${loja}`, kind: "sales" };
+  }
+  if (/order\.?(return|canc)/.test(low)) {
+    return { platform: `Shopee ${loja}`, kind: "returns" };
+  }
+  if (/transa[cç][oõ]es/.test(low)) {
+    return { platform: `Amazon ${loja}`, kind: "sales" };
+  }
+  return null;
+}
+
+document.getElementById("checklist-file-allzip")?.addEventListener("change", async e => {
+  const rawFiles = Array.from(e.target.files || []);
+  if (!rawFiles.length) return;
+  e.target.value = "";
+
+  const infoEl = document.getElementById("chk-allzip-info");
+  const dateEl = document.getElementById("chk-allzip-date");
+  if (infoEl) infoEl.textContent = "Descompactando...";
+
+  const unpacked = await expandM10ZipFiles(rawFiles);
+  let matched = 0;
+  let unmatched = [];
+
+  unpacked.forEach(file => {
+    const id = identifyPlanilhaFromFileName(file.name);
+    if (!id) {
+      unmatched.push(file.name);
+      return;
+    }
+    const key = `${id.platform}|${id.kind}`;
+    const existing = state.checklistQueue.cells[key];
+    const fileDate = extractDateFromFileName(file.name);
+    if (existing) {
+      const prevFiles = existing.files || (existing.file ? [existing.file] : []);
+      existing.files = [...prevFiles, file];
+      if (!existing.dateStr && fileDate) existing.dateStr = fileDate;
+    } else {
+      state.checklistQueue.cells[key] = {
+        files: [file],
+        platform: id.platform,
+        kind: id.kind,
+        dateStr: fileDate
+      };
+    }
+    matched++;
+  });
+
+  if (infoEl) infoEl.textContent = `${matched} planilha(s) na fila`;
+  if (dateEl) dateEl.textContent = unmatched.length ? `${unmatched.length} não identificada(s)` : "Pronto para Processar!";
+  renderChecklistPage();
+});
+
 document.getElementById("checklist-tbody")?.addEventListener("click", e => {
   const btn = e.target.closest("[data-chk-platform]");
   if (!btn) return;
