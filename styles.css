@@ -1386,6 +1386,7 @@ body {
   cursor: help;
   margin-left: 3px;
   filter: hue-rotate(-140deg) saturate(2.5);
+  transform: scaleX(-1);
 }
 
 .qty-cell-wrap {
@@ -1613,6 +1614,10 @@ body {
 }
 
 .truck-badge .truck-icon {
+  display: inline-block;
+  transform: scaleX(-1);
+  animation: none !important;
+}
   display: inline-block;
   animation: truckDrive 1.6s ease-in-out infinite;
 }

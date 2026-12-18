@@ -969,8 +969,8 @@ async function handleBulkFiles(fileList) {
         continue;
       }
 
-      // 1.6) Verifica se e Planilha Mercado Livre (DESCRIPTION + ITEM_ID + GROSS_AMOUNT)
-      const mlHeader = findHeaderRow(firstSheetRows, ["description", "itemid", "grossamount"]);
+      // 1.6) Verifica se e Planilha Mercado Livre (formato novo 4 colunas: order_id + product_sku + description + shipping_id, ou formato completo)
+      const mlHeader = findHeaderRow(firstSheetRows, ["description", "orderid"]) || findHeaderRow(firstSheetRows, ["description", "itemid", "grossamount"]);
       if (mlHeader) {
         const h = mlHeader.headers;
         const idxDesc = colIndexByHeader(h, ["description"]);
@@ -979,15 +979,18 @@ async function handleBulkFiles(fileList) {
         const idxNet = colIndexByHeader(h, ["netcreditamount", "netamount"]);
         const idxProdSku = colIndexByHeader(h, ["productsku", "sellersku", "sku"]);
         const idxOrder = colIndexByHeader(h, ["orderid"]);
+        const idxShip = colIndexByHeader(h, ["shippingid", "iddoenvio"]);
         const idxPack = colIndexByHeader(h, ["packid"]);
         const idxExtRef = colIndexByHeader(h, ["externalreference"]);
         const idxSource = colIndexByHeader(h, ["sourceid"]);
 
         const parsed = [];
+        let mlTrackCount = 0;
+        if (!state.upsellerTrackToOrderMap) state.upsellerTrackToOrderMap = {};
         for (let r = mlHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
           const row = firstSheetRows[r];
           const desc = String(row[idxDesc] || "").trim().toLowerCase();
-          const itemId = String(row[idxItem] || "").trim();
+          const itemId = idxItem !== -1 ? String(row[idxItem] || "").trim() : "ok";
           if (desc !== "payment" || !itemId) continue;
 
           const pedido =
@@ -997,11 +1000,17 @@ async function handleBulkFiles(fileList) {
             (idxSource !== -1 ? cleanOrderId(row[idxSource]) : "");
           if (!pedido) continue;
 
+          const shipId = idxShip !== -1 ? cleanOrderId(row[idxShip]) : "";
+          if (shipId && shipId.length >= 6) {
+            state.upsellerTrackToOrderMap[shipId.toUpperCase()] = pedido;
+            mlTrackCount++;
+          }
+
           const packId = idxPack !== -1 ? cleanOrderId(row[idxPack]) : "";
           parsed.push({
             pedido,
             altPedido: packId && packId !== pedido ? packId : "",
-            preco: parseNumber(row[idxGross]),
+            preco: idxGross !== -1 ? parseNumber(row[idxGross]) : 0,
             useUpsellerPrice: true,
             recebido: idxNet !== -1 ? parseNumber(row[idxNet]) : 0,
             useOquesobraLiq: true,
@@ -1012,6 +1021,7 @@ async function handleBulkFiles(fileList) {
             sourcePlatform: detectedPlatform || "Mercado Livre JBC"
           });
         }
+        if (mlTrackCount > 0) saveToLocalStorage();
 
         const idxMlDate = colIndexByHeader(h, ["releasedate", "moneyreleasedate", "date", "data"]);
         const mlDates = idxMlDate !== -1 ? firstSheetRows.slice(mlHeader.rowIndex + 1).map(r => r[idxMlDate]) : [];
