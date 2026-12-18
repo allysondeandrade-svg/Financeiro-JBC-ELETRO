@@ -4607,10 +4607,10 @@ document.getElementById("btn-checklist-process")?.addEventListener("click", asyn
       if (typeof handleBulkFiles === "function") {
         await handleBulkFiles(salesAndRetFiles);
       }
-      const btnBulk = document.getElementById("btn-process-bulk");
+      const btnBulk = document.getElementById("btn-process");
       if (btnBulk && !btnBulk.disabled) {
         btnBulk.click();
-        await new Promise(r => setTimeout(r, 1200));
+        await new Promise(r => setTimeout(r, 1500));
       }
     }
 
