@@ -2382,6 +2382,10 @@ function openPlatformDetail(platformName) {
   if (platSkuChk) platSkuChk.checked = false;
   const retChk = document.getElementById("detail-filter-return");
   if (retChk) retChk.checked = false;
+  const noM10Chk = document.getElementById("detail-filter-no-m10");
+  if (noM10Chk) noM10Chk.checked = false;
+  const epChk = document.getElementById("detail-filter-envio-proprio");
+  if (epChk) epChk.checked = false;
 
   // Mostra a secao de detalhes sem destacar nenhuma aba fixa
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -2581,6 +2585,8 @@ function renderDetailOrdersTable(allOrders) {
   const onlyMissingSku = document.getElementById("detail-filter-missing-sku").checked;
   const onlyPlatformSku = document.getElementById("detail-filter-platform-sku")?.checked || false;
   const onlyReturn = document.getElementById("detail-filter-return")?.checked || false;
+  const onlyNoM10 = document.getElementById("detail-filter-no-m10")?.checked || false;
+  const onlyEnvioProprio = document.getElementById("detail-filter-envio-proprio")?.checked || false;
 
   const isPlatformSku = o => {
     const p = String(o.produto || "").trim();
@@ -2602,6 +2608,17 @@ function renderDetailOrdersTable(allOrders) {
     if (onlyMissingSku && !isMissingSku(o)) return false;
     if (onlyPlatformSku && !isPlatformSku(o)) return false;
     if (onlyReturn && !state.returnsMap[o.pedido]) return false;
+    if (onlyNoM10) {
+      const entL = String(o.entrega || "").toLowerCase();
+      const isDirectOrFlex = entL.includes("entrega direta") || entL.includes("flex");
+      const hasM10 = !!(state.m10Applied && state.m10Applied[o.pedido]);
+      const hasEP = !!((state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]));
+      if (!isDirectOrFlex || hasM10 || hasEP) return false;
+    }
+    if (onlyEnvioProprio) {
+      const hasEP = !!((state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]));
+      if (!hasEP) return false;
+    }
     if (search) {
       const hay = `${o.pedido} ${o.produto} ${o.situacao || ""} ${o.entrega || ""}`.toLowerCase();
       if (!hay.includes(search)) return false;
@@ -2832,7 +2849,7 @@ document.getElementById("btn-detail-reset-cols").addEventListener("click", () =>
 });
 
 // Filtros da pagina de detalhes
-["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku", "detail-filter-platform-sku", "detail-filter-return"].forEach(id => {
+["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku", "detail-filter-platform-sku", "detail-filter-return", "detail-filter-no-m10", "detail-filter-envio-proprio"].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener(el.type === "text" ? "input" : "change", () => {
     renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
