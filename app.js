@@ -132,6 +132,9 @@ const state = {
   m10AppliedMap: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_m10_applied_v1") || "{}"); } catch { return {}; }
   })(),
+  m10Avulsos: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_m10_avulsos_v1") || "[]"); } catch { return []; }
+  })(),
   processedOrders: [],
   usingDemo: true
 };
@@ -1714,6 +1717,7 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_track_map_v1", JSON.stringify(state.upsellerTrackToOrderMap || {}));
   safeSet("jbc_order_to_track_map_v1", JSON.stringify(state.orderToTrackMap || {}));
   safeSet("jbc_m10_applied_v1", JSON.stringify(state.m10AppliedMap || {}));
+  safeSet("jbc_m10_avulsos_v1", JSON.stringify(state.m10Avulsos || []));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
   safeSet("jbc_import_checklist", JSON.stringify(state.importChecklist));
@@ -3230,7 +3234,8 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     : 743.89;
   const outros = 0;
 
-  const totalDespesas = despFixa + despPontual + retiradaFabrica + entregaLocal + prejuizoExtra + juros;
+  const m10AvulsoTotal = (state.m10Avulsos || []).reduce((a, x) => a + (Number(x.total) || 0), 0);
+  const totalDespesas = despFixa + despPontual + retiradaFabrica + entregaLocal + prejuizoExtra + juros + m10AvulsoTotal;
   const lucroLiqFinal = totalLucroMkt - totalDespesas + disputaGanha + outros;
   const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
 
@@ -3263,6 +3268,7 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
       <tr><td class="exec-label">${btnRow("despesa_pontual", "Despesa Pontual")}</td><td class="exec-val">${formatBRL(despPontual)}</td></tr>
       <tr><td class="exec-label">${btnRow("retirada_fabrica", "Retirada Fábrica")}</td><td class="exec-val">${formatBRL(retiradaFabrica)}</td></tr>
       <tr><td class="exec-label">${btnRow("entrega_local", "Entrega Local")}</td><td class="exec-val">${formatBRL(entregaLocal)}</td></tr>
+      <tr><td class="exec-label">${btnRow("m10_avulso", "Pedidos Avulso M10")}</td><td class="exec-val">${formatBRL(m10AvulsoTotal)}</td></tr>
       <tr><td class="exec-label">${btnRow("prejuizo", "Prejuízo")}</td><td class="exec-val">${formatBRL(prejuizoExtra)}</td></tr>
       <tr><td class="exec-label">${btnRow("juros", "Juros")}</td><td class="exec-val">${formatBRL(juros)}</td></tr>
       <tr><td class="exec-label">${btnRow("cancelamento", "Cancelamento")}</td><td class="exec-val ${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</td></tr>
@@ -4364,7 +4370,8 @@ function extractDateFromFileName(fileName) {
 state.checklistQueue = {
   oquesobra: null,
   upseller: null,
-  cells: {} // { "Platform|kind": { file, platform, kind, dateStr } }
+  m10: null,
+  cells: {} // { "Platform|kind": { files: File[], platform, kind, dateStr } }
 };
 
 function renderChecklistPage() {
@@ -4378,11 +4385,13 @@ function renderChecklistPage() {
   const q = state.checklistQueue || { oquesobra: null, upseller: null, cells: {} };
   const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-  // Cards Oquesobra e UpSeller
+  // Cards Oquesobra, UpSeller e M10 Entregas
   const oq = monthData._oquesobra;
   const up = monthData._upseller;
+  const m10Card = monthData._m10;
   const oqCount = Object.keys(state.salesMap || {}).length || (oq ? oq.count : 0);
   const upCount = Object.keys(state.upsellerMap || {}).length || (up ? up.count : 0);
+  const m10Count = Object.keys(state.m10AppliedMap || {}).length + (state.m10Avulsos || []).length;
 
   if (q.oquesobra) {
     setTxt("chk-oquesobra-info", `⏳ Na fila: ${q.oquesobra.file.name}`);
@@ -4402,8 +4411,17 @@ function renderChecklistPage() {
     setTxt("chk-upseller-date", upDate ? `Até ${upDate}` : "-");
   }
 
+  if (q.m10 && q.m10.files && q.m10.files.length) {
+    setTxt("chk-m10-info", `⏳ Na fila: ${q.m10.files.length} arquivo(s)`);
+    setTxt("chk-m10-date", q.m10.dateStr ? `Até ${q.m10.dateStr}` : q.m10.files[0].name);
+  } else {
+    const m10Date = (m10Card && (m10Card.fileDateStr || m10Card.maxStr)) || "";
+    setTxt("chk-m10-info", m10Count ? `${m10Count} entregas` : "0 entregas");
+    setTxt("chk-m10-date", m10Date ? `Até ${m10Date}` : "-");
+  }
+
   // Contagem da fila para o botao Processar
-  const queuedCount = (q.oquesobra ? 1 : 0) + (q.upseller ? 1 : 0) + Object.keys(q.cells || {}).length;
+  const queuedCount = (q.oquesobra ? 1 : 0) + (q.upseller ? 1 : 0) + (q.m10 ? 1 : 0) + Object.keys(q.cells || {}).length;
   const btnProc = document.getElementById("btn-checklist-process");
   if (btnProc) {
     btnProc.textContent = queuedCount > 0 ? `Processar Planilhas (${queuedCount})` : "Processar Planilhas";
@@ -4430,10 +4448,14 @@ function renderChecklistPage() {
   const renderCell = (platName, kind, importedCount, entryObj) => {
     const qItem = q.cells[`${platName}|${kind}`];
     if (qItem) {
+      const fList = qItem.files || (qItem.file ? [qItem.file] : []);
+      const subText = qItem.dateStr
+        ? `até ${qItem.dateStr}${fList.length > 1 ? ` (+${fList.length - 1} arq)` : ""}`
+        : fList.map(f => f.name).join(", ");
       return `<td>
-        <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para trocar o arquivo na fila">
-          <span class="chk-cell-status queued">⏳ Na fila</span>
-          <span class="chk-cell-date">${qItem.dateStr ? "até " + qItem.dateStr : qItem.file.name}</span>
+        <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para trocar os arquivos na fila">
+          <span class="chk-cell-status queued">⏳ Na fila (${fList.length})</span>
+          <span class="chk-cell-date">${subText}</span>
         </button>
       </td>`;
     }
@@ -4461,7 +4483,6 @@ function renderChecklistPage() {
         <td style="background:${p.bg || "#334155"};color:${p.color || "#ffffff"};font-weight:600">${p.name}</td>
         ${renderCell(p.name, "sales", platOrderCounts[p.name] || 0, entry.sales)}
         ${renderCell(p.name, "returns", platRetCounts[p.name] || 0, entry.returns)}
-        ${renderCell(p.name, "m10", platM10Counts[p.name] || 0, entry.m10)}
       </tr>
     `;
   }).join("");
@@ -4485,6 +4506,14 @@ document.getElementById("checklist-file-upseller")?.addEventListener("change", e
   renderChecklistPage();
 });
 
+document.getElementById("checklist-file-m10")?.addEventListener("change", e => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  state.checklistQueue.m10 = { files, dateStr: extractDateFromFileName(files[0].name) };
+  e.target.value = "";
+  renderChecklistPage();
+});
+
 document.getElementById("checklist-tbody")?.addEventListener("click", e => {
   const btn = e.target.closest("[data-chk-platform]");
   if (!btn) return;
@@ -4494,14 +4523,16 @@ document.getElementById("checklist-tbody")?.addEventListener("click", e => {
 });
 
 document.getElementById("checklist-cell-file-input")?.addEventListener("change", e => {
-  const file = e.target.files[0];
-  if (!file || !_pendingChkTarget) return;
+  const files = Array.from(e.target.files || []);
+  if (!files.length || !_pendingChkTarget) return;
   const { platform, kind } = _pendingChkTarget;
+  // Extrai data do primeiro arquivo que nao seja Acelera (ou do primeiro disponivel)
+  const mainFile = files.find(f => !/acelera/i.test(f.name)) || files[0];
   state.checklistQueue.cells[`${platform}|${kind}`] = {
-    file,
+    files,
     platform,
     kind,
-    dateStr: extractDateFromFileName(file.name)
+    dateStr: extractDateFromFileName(mainFile.name)
   };
   e.target.value = "";
   renderChecklistPage();
@@ -4510,7 +4541,7 @@ document.getElementById("checklist-cell-file-input")?.addEventListener("change",
 document.getElementById("btn-checklist-process")?.addEventListener("click", async () => {
   const q = state.checklistQueue;
   const cellItems = Object.values(q.cells || {});
-  if (!q.oquesobra && !q.upseller && !cellItems.length) {
+  if (!q.oquesobra && !q.upseller && !q.m10 && !cellItems.length) {
     showConfirmPopup("Fila vazia", "Suba ao menos uma planilha no Checklist antes de clicar em Processar.", "OK");
     return;
   }
@@ -4557,38 +4588,51 @@ document.getElementById("btn-checklist-process")?.addEventListener("click", asyn
       q.upseller = null;
     }
 
-    // 3) Vendas e Devolucoes por plataforma (renomeia virtualmente com o nome da plataforma para o parser identificar 100%)
-    const salesAndRet = cellItems.filter(it => it.kind === "sales" || it.kind === "returns");
-    if (salesAndRet.length) {
-      const renamedFiles = salesAndRet.map(it => {
-        const newName = `${it.platform} - ${it.file.name}`;
-        return new File([it.file], newName, { type: it.file.type });
+    // 3) Vendas, Devolucoes e Shopee Acelera (se subido junto com Shopee Vendas)
+    const aceleraFiles = [];
+    const salesAndRetFiles = [];
+    cellItems.forEach(it => {
+      const fList = it.files || (it.file ? [it.file] : []);
+      fList.forEach(f => {
+        if (/acelera/i.test(f.name)) {
+          aceleraFiles.push(f);
+        } else {
+          const newName = `${it.platform} - ${f.name}`;
+          salesAndRetFiles.push(new File([f], newName, { type: f.type }));
+        }
       });
+    });
+
+    if (salesAndRetFiles.length) {
       if (typeof handleBulkFiles === "function") {
-        await handleBulkFiles(renamedFiles);
+        await handleBulkFiles(salesAndRetFiles);
       }
       const btnBulk = document.getElementById("btn-process-bulk");
       if (btnBulk && !btnBulk.disabled) {
         btnBulk.click();
         await new Promise(r => setTimeout(r, 1200));
       }
-      salesAndRet.forEach(it => {
-        if (!state.importChecklist[m][it.platform]) state.importChecklist[m][it.platform] = {};
-        const prev = state.importChecklist[m][it.platform][it.kind] || {};
-        state.importChecklist[m][it.platform][it.kind] = { ...prev, fileDateStr: it.dateStr, fileName: it.file.name };
-        delete q.cells[`${it.platform}|${it.kind}`];
-      });
     }
 
-    // 4) M10 Entregas
-    const m10Items = cellItems.filter(it => it.kind === "m10");
-    if (m10Items.length) {
-      await handleM10EntregasFiles(m10Items.map(it => it.file), null);
-      m10Items.forEach(it => {
-        if (!state.importChecklist[m][it.platform]) state.importChecklist[m][it.platform] = {};
-        state.importChecklist[m][it.platform].m10 = { fileDateStr: it.dateStr, fileName: it.file.name, count: 1 };
-        delete q.cells[`${it.platform}|${it.kind}`];
-      });
+    cellItems.forEach(it => {
+      if (!state.importChecklist[m][it.platform]) state.importChecklist[m][it.platform] = {};
+      const prev = state.importChecklist[m][it.platform][it.kind] || {};
+      state.importChecklist[m][it.platform][it.kind] = { ...prev, fileDateStr: it.dateStr };
+      delete q.cells[`${it.platform}|${it.kind}`];
+    });
+
+    if (aceleraFiles.length) {
+      await handleShopeeAceleraFiles(aceleraFiles, null);
+    }
+
+    // 4) Base M10 Entregas (.zip com todos os CSVs ou .csv/.xlsx avulso)
+    if (q.m10 && q.m10.files && q.m10.files.length) {
+      await handleM10EntregasFiles(q.m10.files, null);
+      state.importChecklist[m]._m10 = {
+        fileDateStr: q.m10.dateStr,
+        count: Object.keys(state.m10AppliedMap || {}).length + (state.m10Avulsos || []).length
+      };
+      q.m10 = null;
     }
 
     saveToLocalStorage();
@@ -4772,6 +4816,14 @@ function openExpenseDetailModal(key) {
     title = "Retirada Fábrica";
     items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("retiradafabrica"))
       .map(n => ({ data: n.data || "-", desc: n.descricao || "Retirada Fábrica", plat: n.plataforma || "-", valor: n.valor }));
+  } else if (key === "m10_avulso") {
+    title = "Pedidos Avulso M10";
+    items = (state.m10Avulsos || []).map(x => ({
+      data: x.data || "-",
+      desc: `${x.identificador || "-"} — ${x.destinatario || "Sem destinatário"}`,
+      plat: x.plataforma || x.regiao || "M10 Avulso",
+      valor: Number(x.total) || 0
+    }));
   } else if (key === "entrega_local") {
     title = "Entrega Local";
     items = notesList.filter(n => normalizeHeader(n.marcador || "").includes("entregalocal"))
@@ -5198,15 +5250,48 @@ document.getElementById("file-detail-acelera")?.addEventListener("change", async
   e.target.value = "";
 });
 
-async function handleM10EntregasFiles(fileList, statusEl) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  if (statusEl) statusEl.textContent = "Lendo CSV da M10 Entregas...";
+async function expandM10ZipFiles(rawFiles) {
+  const expanded = [];
+  for (const f of rawFiles) {
+    if (/\.zip$/i.test(f.name) && typeof JSZip !== "undefined") {
+      try {
+        const zip = await JSZip.loadAsync(f);
+        const entries = Object.values(zip.files).filter(z => !z.dir && /\.(csv|xlsx|xls)$/i.test(z.name));
+        for (const entry of entries) {
+          const blob = await entry.async("blob");
+          const baseName = entry.name.split("/").pop() || entry.name;
+          expanded.push(new File([blob], baseName, { type: blob.type || "text/csv" }));
+        }
+      } catch (err) {
+        appendLog(`[M10 Entregas] Erro ao descompactar ZIP ${f.name}: ${err.message}`);
+      }
+    } else {
+      expanded.push(f);
+    }
+  }
+  return expanded;
+}
 
+async function handleM10EntregasFiles(fileList, statusEl) {
+  const rawFiles = Array.from(fileList || []);
+  if (!rawFiles.length) return;
+  if (statusEl) statusEl.textContent = "Lendo arquivos da M10 Entregas...";
+
+  const files = await expandM10ZipFiles(rawFiles);
   const trackMap = state.upsellerTrackToOrderMap || {};
   const m10ByOrder = {}; // { pedidoId: { freteM10, rastreio } }
+  const avulsosList = [];
   let totalM10Rows = 0;
   let matchedByTrack = 0;
+
+  // Mapa rapido de pedidos Shopee/ML existentes na aba ativa
+  const shopeeMlOrderSet = new Set();
+  state.processedOrders.forEach(o => {
+    const mkt = String(o.marketplace || "").toLowerCase();
+    if (mkt.includes("shopee") || mkt.includes("mercado livre")) {
+      if (o.pedido) shopeeMlOrderSet.add(String(o.pedido).trim());
+    }
+  });
 
   for (const file of files) {
     try {
@@ -5218,6 +5303,10 @@ async function handleM10EntregasFiles(fileList, statusEl) {
 
       const h = headerInfo.headers;
       const idxId = colIndexByHeader(h, ["identificador"]);
+      const idxDest = colIndexByHeader(h, ["destinatario"]);
+      const idxReg = colIndexByHeader(h, ["regiao"]);
+      const idxPlat = colIndexByHeader(h, ["plataforma"]);
+      const idxData = colIndexByHeader(h, ["entregue", "coletado", "criacao"]);
       const idxTotal = colIndexByHeader(h, ["total", "valor"]);
       if (idxId === -1 || idxTotal === -1) continue;
 
@@ -5229,16 +5318,36 @@ async function handleM10EntregasFiles(fileList, statusEl) {
         if (!rastreio || totalFrete <= 0) continue;
         totalM10Rows++;
 
+        const platRaw = idxPlat !== -1 ? String(row[idxPlat] || "").trim() : "";
+        const platNorm = platRaw.toLowerCase();
+        const isShopeeOrMl = platNorm.includes("shopee") || platNorm.includes("mercado");
         const pedidoId = trackMap[rastreio] || "";
-        if (pedidoId) {
+
+        if (pedidoId && shopeeMlOrderSet.has(pedidoId)) {
           m10ByOrder[pedidoId] = { freteM10: totalFrete, rastreio };
           matchedByTrack++;
+        } else if (!isShopeeOrMl || !pedidoId) {
+          // Pedido avulso M10 (nao vinculado a Shopee ou Mercado Livre)
+          avulsosList.push({
+            identificador: rastreio,
+            destinatario: idxDest !== -1 ? String(row[idxDest] || "").trim() : "",
+            regiao: idxReg !== -1 ? String(row[idxReg] || "").trim() : "",
+            plataforma: platRaw || "Avulso",
+            data: idxData !== -1 ? String(row[idxData] || "").trim() : "-",
+            total: Number(totalFrete.toFixed(2))
+          });
         }
       }
     } catch (err) {
       appendLog(`[M10 Entregas] Erro ao ler ${file.name}: ${err.message}`);
     }
   }
+
+  // Salva pedidos avulsos M10 (deduplicados por identificador)
+  const avulsoMap = {};
+  (state.m10Avulsos || []).forEach(a => { if (a.identificador) avulsoMap[a.identificador] = a; });
+  avulsosList.forEach(a => { avulsoMap[a.identificador] = a; });
+  state.m10Avulsos = Object.values(avulsoMap);
 
   let updatedCount = 0;
   let totalFreteDescontado = 0;

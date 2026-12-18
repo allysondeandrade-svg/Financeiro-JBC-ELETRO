@@ -733,6 +733,15 @@
           <div class="checklist-base-count" id="chk-upseller-info">0 pedidos</div>
           <div class="checklist-base-date" id="chk-upseller-date">-</div>
         </div>
+        <div class="checklist-base-card">
+          <h3>Base M10 Entregas</h3>
+          <label class="checklist-upload-btn">
+            <input type="file" id="checklist-file-m10" accept=".zip,.csv,.xlsx,.xls" multiple hidden />
+            <span>Subir (.zip / .csv)</span>
+          </label>
+          <div class="checklist-base-count" id="chk-m10-info">0 entregas</div>
+          <div class="checklist-base-date" id="chk-m10-date">-</div>
+        </div>
         <div class="checklist-process-box">
           <button id="btn-checklist-process" class="btn btn-primary" type="button" style="padding:14px 26px;font-size:15px;font-weight:700">
             Processar Planilhas
@@ -741,17 +750,16 @@
         </div>
       </div>
 
-      <input type="file" id="checklist-cell-file-input" accept=".xlsx,.xls,.csv" hidden />
+      <input type="file" id="checklist-cell-file-input" accept=".xlsx,.xls,.csv" multiple hidden />
 
       <div class="table-card">
         <div class="table-scroll">
           <table class="orders-table checklist-table">
             <thead>
               <tr>
-                <th style="width:28%">Plataforma</th>
-                <th style="width:24%">Vendas</th>
-                <th style="width:24%">Devolução</th>
-                <th style="width:24%">M10</th>
+                <th style="width:36%">Plataforma</th>
+                <th style="width:32%">Vendas (+ Acelera)</th>
+                <th style="width:32%">Devolução</th>
               </tr>
             </thead>
             <tbody id="checklist-tbody"></tbody>
@@ -812,6 +820,7 @@
   <!-- Lista de SKUs validos da Coluna S (JBC_ELETRO_2027) para validacao de dados -->
   <datalist id="sku-datalist"></datalist>
 
-  <script src="app.js?v=20261217u"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="app.js?v=20261218a"></script>
 </body>
 </html>
