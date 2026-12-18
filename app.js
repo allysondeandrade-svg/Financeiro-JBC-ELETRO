@@ -4338,6 +4338,35 @@ function recordChecklistEntry(platformKey, kind, range, fileName, count) {
   renderChecklistPage();
 }
 
+function extractDateFromFileName(fileName) {
+  const s = String(fileName || "");
+  // 1) YYYY-MM-DD (ex: reserve-release-...-2026-12-17-212852)
+  const isoMatches = [...s.matchAll(/(20\d{2})-(\d{2})-(\d{2})/g)];
+  if (isoMatches.length) {
+    const m = isoMatches[isoMatches.length - 1];
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  // 2) DD_MM_YYYY ou DD-MM-YYYY (ex: 01_12_2026 a 15_12_2026 -> pega a ultima: 15/12/2026)
+  const brMatches = [...s.matchAll(/(\d{2})[_-](\d{2})[_-](20\d{2})/g)];
+  if (brMatches.length) {
+    const m = brMatches[brMatches.length - 1];
+    return `${m[1]}/${m[2]}/${m[3]}`;
+  }
+  // 3) YYYYMMDD (ex: 20261201_20261214 -> 14/12/2026; after_collection-20261216234908 -> 16/12/2026)
+  const compactMatches = [...s.matchAll(/(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/g)];
+  if (compactMatches.length) {
+    const m = compactMatches[compactMatches.length - 1];
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  return "";
+}
+
+state.checklistQueue = {
+  oquesobra: null,
+  upseller: null,
+  cells: {} // { "Platform|kind": { file, platform, kind, dateStr } }
+};
+
 function renderChecklistPage() {
   const tbody = document.getElementById("checklist-tbody");
   if (!tbody) return;
@@ -4346,76 +4375,228 @@ function renderChecklistPage() {
   if (label) label.textContent = m;
 
   const monthData = state.importChecklist[m] || {};
+  const q = state.checklistQueue || { oquesobra: null, upseller: null, cells: {} };
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
   // Cards Oquesobra e UpSeller
   const oq = monthData._oquesobra;
   const up = monthData._upseller;
-  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-  setTxt("chk-oquesobra-date", oq && oq.maxDay ? `Até Dia ${String(oq.maxDay).padStart(2, "0")} (${oq.maxStr})` : (Object.keys(state.salesMap).length ? `${Object.keys(state.salesMap).length} pedidos na memória` : "Não importada"));
-  setTxt("chk-oquesobra-info", oq ? `${oq.minStr ? oq.minStr + " a " + oq.maxStr + " • " : ""}${oq.count} pedidos` : "Suba na aba Importar Planilhas");
-  setTxt("chk-upseller-date", up && up.maxDay ? `Até Dia ${String(up.maxDay).padStart(2, "0")} (${up.maxStr})` : (Object.keys(state.upsellerMap).length ? `${Object.keys(state.upsellerMap).length} entregas na memória` : "Não importada"));
-  setTxt("chk-upseller-info", up ? `${up.minStr ? up.minStr + " a " + up.maxStr + " • " : ""}${up.count} entregas` : "Suba na aba Importar Planilhas");
+  const oqCount = Object.keys(state.salesMap || {}).length || (oq ? oq.count : 0);
+  const upCount = Object.keys(state.upsellerMap || {}).length || (up ? up.count : 0);
 
-  // Conta plataformas com pedidos/devolucoes
+  if (q.oquesobra) {
+    setTxt("chk-oquesobra-info", `⏳ Na fila: ${q.oquesobra.file.name}`);
+    setTxt("chk-oquesobra-date", q.oquesobra.dateStr ? `Até ${q.oquesobra.dateStr}` : "Pronto para processar");
+  } else {
+    const oqDate = (oq && (oq.fileDateStr || oq.maxStr)) || "";
+    setTxt("chk-oquesobra-info", oqCount ? `${oqCount} pedidos` : "0 pedidos");
+    setTxt("chk-oquesobra-date", oqDate ? `Até ${oqDate}` : "-");
+  }
+
+  if (q.upseller) {
+    setTxt("chk-upseller-info", `⏳ Na fila: ${q.upseller.file.name}`);
+    setTxt("chk-upseller-date", q.upseller.dateStr ? `Até ${q.upseller.dateStr}` : "Pronto para processar");
+  } else {
+    const upDate = (up && (up.fileDateStr || up.maxStr)) || "";
+    setTxt("chk-upseller-info", upCount ? `${upCount} pedidos` : "0 pedidos");
+    setTxt("chk-upseller-date", upDate ? `Até ${upDate}` : "-");
+  }
+
+  // Contagem da fila para o botao Processar
+  const queuedCount = (q.oquesobra ? 1 : 0) + (q.upseller ? 1 : 0) + Object.keys(q.cells || {}).length;
+  const btnProc = document.getElementById("btn-checklist-process");
+  if (btnProc) {
+    btnProc.textContent = queuedCount > 0 ? `Processar Planilhas (${queuedCount})` : "Processar Planilhas";
+  }
+  setTxt("chk-queue-status", queuedCount > 0
+    ? `${queuedCount} planilha(s) pronta(s) na fila — clique em Processar`
+    : "Clique em qualquer célula para subir uma planilha");
+
+  // Conta pedidos, devolucoes e M10 por plataforma
   const platOrderCounts = {};
+  const platM10Counts = {};
   state.processedOrders.forEach(o => {
-    if (o.marketplace) platOrderCounts[o.marketplace] = (platOrderCounts[o.marketplace] || 0) + 1;
+    if (!o.marketplace) return;
+    platOrderCounts[o.marketplace] = (platOrderCounts[o.marketplace] || 0) + 1;
+    if (state.m10AppliedMap && state.m10AppliedMap[o.pedido]) {
+      platM10Counts[o.marketplace] = (platM10Counts[o.marketplace] || 0) + 1;
+    }
   });
   const platRetCounts = {};
   Object.values(state.returnsMap || {}).forEach(r => {
     if (r.plataforma) platRetCounts[r.plataforma] = (platRetCounts[r.plataforma] || 0) + 1;
   });
 
-  let salesDone = 0;
-  let returnsMissing = 0;
-  const totalPlats = state.platforms.length;
+  const renderCell = (platName, kind, importedCount, entryObj) => {
+    const qItem = q.cells[`${platName}|${kind}`];
+    if (qItem) {
+      return `<td>
+        <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para trocar o arquivo na fila">
+          <span class="chk-cell-status queued">⏳ Na fila</span>
+          <span class="chk-cell-date">${qItem.dateStr ? "até " + qItem.dateStr : qItem.file.name}</span>
+        </button>
+      </td>`;
+    }
+    if (importedCount > 0 || entryObj) {
+      const cnt = importedCount || (entryObj ? entryObj.count : 0);
+      const dt = (entryObj && (entryObj.fileDateStr || entryObj.maxStr)) || "";
+      return `<td>
+        <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para subir uma nova planilha">
+          <span class="chk-cell-status ok">Importado (${cnt})</span>
+          ${dt ? `<span class="chk-cell-date">até ${dt}</span>` : ""}
+        </button>
+      </td>`;
+    }
+    return `<td>
+      <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para subir planilha">
+        <span class="chk-cell-empty-icon">⬆ Subir</span>
+      </button>
+    </td>`;
+  };
 
   tbody.innerHTML = state.platforms.map(p => {
     const entry = monthData[p.name] || {};
-    const s = entry.sales;
-    const r = entry.returns;
-    const hasSales = Boolean(s || platOrderCounts[p.name]);
-    const hasReturns = Boolean(r || platRetCounts[p.name]);
-    if (hasSales) salesDone++;
-    if (p.name !== "Facebook" && !hasReturns) returnsMissing++;
-
-    const salesStatus = hasSales
-      ? `<span style="color:#16a34a;font-weight:700">✓ Importada (${platOrderCounts[p.name] || (s ? s.count : 0)})</span>`
-      : `<span class="muted">Pendente</span>`;
-
-    const periodText = s && s.maxDay
-      ? `<strong>Dia ${String(s.maxDay).padStart(2, "0")}</strong> <span class="muted">(${s.minStr || "?"} a ${s.maxStr})</span>`
-      : (hasSales ? `<span class="muted">Sem data na planilha</span>` : "-");
-
-    const nextText = s && s.maxDay
-      ? `<span style="color:#2563eb;font-weight:700">A partir do Dia ${String(s.maxDay + 1).padStart(2, "0")}</span>`
-      : "-";
-
-    const retStatus = p.name === "Facebook"
-      ? `<span class="muted">N/A (PDV)</span>`
-      : (hasReturns
-        ? `<span style="color:#16a34a;font-weight:700">✓ Importada (${platRetCounts[p.name] || (r ? r.count : 0)})</span>`
-        : `<span style="color:#dc2626;font-weight:700">✕ Falta subir</span>`);
-
-    const retDay = r && r.maxDay
-      ? `<strong>Dia ${String(r.maxDay).padStart(2, "0")}</strong> <span class="muted">(${r.maxStr})</span>`
-      : (hasReturns ? `<span class="muted">Carregada</span>` : "-");
-
     return `
       <tr>
         <td style="background:${p.bg || "#334155"};color:${p.color || "#ffffff"};font-weight:600">${p.name}</td>
-        <td>${salesStatus}</td>
-        <td>${periodText}</td>
-        <td>${nextText}</td>
-        <td>${retStatus}</td>
-        <td>${retDay}</td>
+        ${renderCell(p.name, "sales", platOrderCounts[p.name] || 0, entry.sales)}
+        ${renderCell(p.name, "returns", platRetCounts[p.name] || 0, entry.returns)}
+        ${renderCell(p.name, "m10", platM10Counts[p.name] || 0, entry.m10)}
       </tr>
     `;
   }).join("");
-
-  setTxt("chk-sales-done", `${salesDone} / ${totalPlats}`);
-  setTxt("chk-returns-missing", returnsMissing);
 }
+
+let _pendingChkTarget = null;
+
+document.getElementById("checklist-file-oquesobra")?.addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  state.checklistQueue.oquesobra = { file, dateStr: extractDateFromFileName(file.name) };
+  e.target.value = "";
+  renderChecklistPage();
+});
+
+document.getElementById("checklist-file-upseller")?.addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  state.checklistQueue.upseller = { file, dateStr: extractDateFromFileName(file.name) };
+  e.target.value = "";
+  renderChecklistPage();
+});
+
+document.getElementById("checklist-tbody")?.addEventListener("click", e => {
+  const btn = e.target.closest("[data-chk-platform]");
+  if (!btn) return;
+  _pendingChkTarget = { platform: btn.dataset.chkPlatform, kind: btn.dataset.chkKind };
+  const inp = document.getElementById("checklist-cell-file-input");
+  if (inp) inp.click();
+});
+
+document.getElementById("checklist-cell-file-input")?.addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file || !_pendingChkTarget) return;
+  const { platform, kind } = _pendingChkTarget;
+  state.checklistQueue.cells[`${platform}|${kind}`] = {
+    file,
+    platform,
+    kind,
+    dateStr: extractDateFromFileName(file.name)
+  };
+  e.target.value = "";
+  renderChecklistPage();
+});
+
+document.getElementById("btn-checklist-process")?.addEventListener("click", async () => {
+  const q = state.checklistQueue;
+  const cellItems = Object.values(q.cells || {});
+  if (!q.oquesobra && !q.upseller && !cellItems.length) {
+    showConfirmPopup("Fila vazia", "Suba ao menos uma planilha no Checklist antes de clicar em Processar.", "OK");
+    return;
+  }
+
+  const m = state.activeMonth || "Dez26";
+  if (!state.importChecklist[m]) state.importChecklist[m] = {};
+  const btn = document.getElementById("btn-checklist-process");
+  if (btn) { btn.disabled = true; btn.textContent = "Processando..."; }
+
+  try {
+    // 1) Base Oquesobra
+    if (q.oquesobra) {
+      const dt = new DataTransfer();
+      dt.items.add(q.oquesobra.file);
+      const inp = document.getElementById("file-sales");
+      if (inp) {
+        inp.files = dt.files;
+        inp.dispatchEvent(new Event("change"));
+        await new Promise(r => setTimeout(r, 800));
+      }
+      if (state.importChecklist[m]._oquesobra) {
+        state.importChecklist[m]._oquesobra.fileDateStr = q.oquesobra.dateStr;
+      } else {
+        state.importChecklist[m]._oquesobra = { fileDateStr: q.oquesobra.dateStr, count: Object.keys(state.salesMap || {}).length };
+      }
+      q.oquesobra = null;
+    }
+
+    // 2) Base UpSeller
+    if (q.upseller) {
+      const dt = new DataTransfer();
+      dt.items.add(q.upseller.file);
+      const inp = document.getElementById("file-upseller");
+      if (inp) {
+        inp.files = dt.files;
+        inp.dispatchEvent(new Event("change"));
+        await new Promise(r => setTimeout(r, 800));
+      }
+      if (state.importChecklist[m]._upseller) {
+        state.importChecklist[m]._upseller.fileDateStr = q.upseller.dateStr;
+      } else {
+        state.importChecklist[m]._upseller = { fileDateStr: q.upseller.dateStr, count: Object.keys(state.upsellerMap || {}).length };
+      }
+      q.upseller = null;
+    }
+
+    // 3) Vendas e Devolucoes por plataforma (renomeia virtualmente com o nome da plataforma para o parser identificar 100%)
+    const salesAndRet = cellItems.filter(it => it.kind === "sales" || it.kind === "returns");
+    if (salesAndRet.length) {
+      const renamedFiles = salesAndRet.map(it => {
+        const newName = `${it.platform} - ${it.file.name}`;
+        return new File([it.file], newName, { type: it.file.type });
+      });
+      if (typeof handleBulkFiles === "function") {
+        await handleBulkFiles(renamedFiles);
+      }
+      const btnBulk = document.getElementById("btn-process-bulk");
+      if (btnBulk && !btnBulk.disabled) {
+        btnBulk.click();
+        await new Promise(r => setTimeout(r, 1200));
+      }
+      salesAndRet.forEach(it => {
+        if (!state.importChecklist[m][it.platform]) state.importChecklist[m][it.platform] = {};
+        const prev = state.importChecklist[m][it.platform][it.kind] || {};
+        state.importChecklist[m][it.platform][it.kind] = { ...prev, fileDateStr: it.dateStr, fileName: it.file.name };
+        delete q.cells[`${it.platform}|${it.kind}`];
+      });
+    }
+
+    // 4) M10 Entregas
+    const m10Items = cellItems.filter(it => it.kind === "m10");
+    if (m10Items.length) {
+      await handleM10EntregasFiles(m10Items.map(it => it.file), null);
+      m10Items.forEach(it => {
+        if (!state.importChecklist[m][it.platform]) state.importChecklist[m][it.platform] = {};
+        state.importChecklist[m][it.platform].m10 = { fileDateStr: it.dateStr, fileName: it.file.name, count: 1 };
+        delete q.cells[`${it.platform}|${it.kind}`];
+      });
+    }
+
+    saveToLocalStorage();
+    renderChecklistPage();
+  } finally {
+    if (btn) { btn.disabled = false; renderChecklistPage(); }
+  }
+});
 
 document.querySelector('[data-tab="checklist"]')?.addEventListener("click", renderChecklistPage);
 document.getElementById("btn-clear-checklist")?.addEventListener("click", async () => {

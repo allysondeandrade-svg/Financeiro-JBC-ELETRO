@@ -1554,6 +1554,132 @@ body {
   min-width: 235px;
 }
 
+/* Checklist Redesign */
+.checklist-base-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.checklist-base-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 16px 20px;
+  min-width: 230px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.checklist-base-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.checklist-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 18px;
+  border: 1.5px dashed #94a3b8;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.checklist-upload-btn:hover {
+  border-color: var(--primary, #2563eb);
+  background: #eff6ff;
+}
+
+.checklist-base-count {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.checklist-base-date {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.checklist-process-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  margin-left: auto;
+  padding: 8px 4px;
+}
+
+.chk-cell-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chk-cell-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.chk-cell-empty-icon {
+  opacity: 0;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 700;
+  transition: opacity 0.15s ease;
+}
+
+.chk-cell-btn:hover .chk-cell-empty-icon {
+  opacity: 1;
+}
+
+.chk-cell-status {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.chk-cell-status.ok {
+  color: #15803d;
+}
+
+.chk-cell-status.queued {
+  color: #2563eb;
+}
+
+.chk-cell-date {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
 .return-badge {
   display: inline-flex;
   align-items: center;
