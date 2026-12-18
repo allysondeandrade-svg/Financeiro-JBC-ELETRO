@@ -2661,11 +2661,27 @@ function renderDetailOrdersTable(allOrders) {
           return `<td>${platFeePct.toFixed(1).replace(".", ",")}%</td>`;
         case "recebido": {
           const taxLabel = isFacebook ? "Isento (Facebook)" : (isCanceled ? "Isento (Cancel.)" : formatBRL(taxVal));
+          const m10InfoRec = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+          const epNoteRec = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap[o.pedido] : null;
+          const epAppliedRec = state.envioProprioApplied ? state.envioProprioApplied[o.pedido] : null;
+          let logLabel = `Logística (Entrega Local):`;
+          let logDisplayVal = formatBRL(logVal);
+          if (m10InfoRec) {
+            logLabel = `Logística (M10 Entregas):`;
+            logDisplayVal = formatBRL(m10InfoRec.freteM10 || 0);
+          } else if (epNoteRec || epAppliedRec) {
+            const freteEp = epAppliedRec ? Number(epAppliedRec.fretePago || 0) : Number(epNoteRec.valor || 0);
+            logLabel = `Logística (Envio Próprio):`;
+            logDisplayVal = formatBRL(freteEp);
+          } else if (isDirectOrFlex(o)) {
+            logLabel = `Logística (Sem M10/Próprio):`;
+            logDisplayVal = `<span style="color:#f87171">${formatBRL(0)}</span>`;
+          }
           const popHtml = `<div class="recebido-popover${popDownClass}">
             <div class="recebido-pop-title">Raio-X do Pedido</div>
             <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
             <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${taxLabel}</strong></div>
-            <div class="recebido-pop-row"><span>Logística (${(orderLogRate * 100).toFixed(1).replace(".", ",")}% s/ Custo${isDirectOrFlex(o) ? " • s/ Ent. Local" : ""}):</span><strong>${formatBRL(logVal)}</strong></div>
+            <div class="recebido-pop-row"><span>${logLabel}</span><strong>${logDisplayVal}</strong></div>
             <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real Est.:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
           </div>`;
           return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
