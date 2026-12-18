@@ -1371,6 +1371,23 @@ body {
   margin-left: 3px;
 }
 
+.truck-badge-red {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 50%;
+  background: #fee2e2;
+  border: 1.5px solid #dc2626;
+  font-size: 11px;
+  line-height: 1;
+  cursor: help;
+  margin-left: 3px;
+  filter: hue-rotate(-140deg) saturate(2.5);
+}
+
 .qty-cell-wrap {
   display: inline-flex;
   align-items: center;

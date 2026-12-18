@@ -297,7 +297,8 @@ function buildSummaryFromOrders(orders) {
     };
   });
 
-  const { taxRate, logisticsRate } = computeGlobalRates(orders);
+  const rates = computeGlobalRates(orders);
+  const { taxRate } = rates;
 
   orders.forEach(o => {
     const key = map[o.marketplace] ? o.marketplace : (state.platforms[0]?.name || "Shopee JBC");
@@ -308,11 +309,11 @@ function buildSummaryFromOrders(orders) {
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
     const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
 
-    // Custo dos produtos e Custo logistico (Entrega Local + Retirada Fabrica)
+    // Custo dos produtos e Custo logistico (Entrega Direta/Flex nao paga Entrega Local)
     const skuK = String(o.produto || "").trim().toLowerCase();
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
-    const custoLog = isCanceled ? 0 : custoPedido * logisticsRate;
+    const custoLog = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
     const lbAjustado = Number(o.lucroBruto || 0) - custoLog;
     const comAjustada = lbAjustado < 0 ? lbAjustado : lbAjustado * 0.25;
     const llAjustado = lbAjustado - comAjustada;
@@ -2570,7 +2571,8 @@ function renderDetailOrdersTable(allOrders) {
   }
 
   const basePriceBySku = buildBasePriceBySku(state.processedOrders);
-  const { taxRate, logisticsRate } = computeGlobalRates(state.processedOrders);
+  const rates = computeGlobalRates(state.processedOrders);
+  const { taxRate } = rates;
 
   tbody.innerHTML = list.map((o, listIdx) => {
     const globalIdx = state.processedOrders.indexOf(o);
@@ -2586,7 +2588,8 @@ function renderDetailOrdersTable(allOrders) {
     const skuK = String(o.produto || "").trim().toLowerCase();
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
-    const logVal = isCanceled ? 0 : custoPedido * logisticsRate;
+    const logVal = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
+    const orderLogRate = isDirectOrFlex(o) ? rates.retiradaFabricaRate : rates.logisticsRate;
     const lucroRealEst = Number(o.lucroBruto || 0) - taxVal - logVal;
 
     const cells = visibleCols.map(col => {
@@ -2639,7 +2642,7 @@ function renderDetailOrdersTable(allOrders) {
             <div class="recebido-pop-title">Raio-X do Pedido</div>
             <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
             <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${taxLabel}</strong></div>
-            <div class="recebido-pop-row"><span>Logística (${(logisticsRate * 100).toFixed(1).replace(".", ",")}% s/ Custo):</span><strong>${formatBRL(logVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Logística (${(orderLogRate * 100).toFixed(1).replace(".", ",")}% s/ Custo${isDirectOrFlex(o) ? " • s/ Ent. Local" : ""}):</span><strong>${formatBRL(logVal)}</strong></div>
             <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real Est.:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
           </div>`;
           return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
@@ -2684,7 +2687,10 @@ function renderDetailOrdersTable(allOrders) {
           const m10Badge = m10Info
             ? `<span class="m10-badge" title="M10 Entregas (${m10Info.rastreio || ""}) | Recebido original: ${formatBRL(m10Info.originalRecebido || 0)} | Frete M10: -${formatBRL(m10Info.freteM10 || 0)}">M10</span>`
             : "";
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          const missingFreightBadge = (isDirectOrFlex(o) && !epNote && !epApplied && !m10Info)
+            ? `<span class="truck-badge-red" title="Entrega Direta / Flex sem custo de frete associado (M10 ou Envio Próprio)">🚚</span>`
+            : "";
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${missingFreightBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
@@ -4589,9 +4595,23 @@ document.getElementById("expense-detail-overlay")?.addEventListener("click", e =
   if (e.target.id === "expense-detail-overlay") e.target.hidden = true;
 });
 
+function isDirectOrFlex(o) {
+  const ent = String((o && o.entrega) || "").toLowerCase();
+  return ent.includes("entrega direta") || ent.includes("flex");
+}
+
+function getOrderLogisticsCost(o, custoPedido, isCanceled, rates) {
+  if (isCanceled || !custoPedido || !rates) return 0;
+  if (isDirectOrFlex(o)) {
+    return custoPedido * (rates.retiradaFabricaRate || 0);
+  }
+  return custoPedido * ((rates.entregaLocalRate || 0) + (rates.retiradaFabricaRate || 0));
+}
+
 function computeGlobalRates(orders) {
   let fatEfetivado = 0;
   let cmvTotal = 0;
+  let cmvEntregaLocal = 0;
   (orders || []).forEach(o => {
     const preco = Number(o.preco || 0);
     const rec = Number(o.recebido || 0);
@@ -4602,7 +4622,9 @@ function computeGlobalRates(orders) {
       if (!isFacebook) fatEfetivado += preco;
       const skuK = String(o.produto || "").trim().toLowerCase();
       const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
-      cmvTotal += unitC * (Number(o.unid || 1) || 1);
+      const cPed = unitC * (Number(o.unid || 1) || 1);
+      cmvTotal += cPed;
+      if (!isDirectOrFlex(o)) cmvEntregaLocal += cPed;
     }
   });
 
@@ -4632,8 +4654,10 @@ function computeGlobalRates(orders) {
   if (imposto <= 0) imposto = 8000;
 
   const taxRate = fatEfetivado > 0 ? imposto / fatEfetivado : 0;
-  const logisticsRate = cmvTotal > 0 ? (entregaLocal + retiradaFabrica) / cmvTotal : 0;
-  return { taxRate, logisticsRate, fatEfetivado, cmvTotal, imposto, entregaLocal, retiradaFabrica };
+  const entregaLocalRate = cmvEntregaLocal > 0 ? entregaLocal / cmvEntregaLocal : 0;
+  const retiradaFabricaRate = cmvTotal > 0 ? retiradaFabrica / cmvTotal : 0;
+  const logisticsRate = entregaLocalRate + retiradaFabricaRate;
+  return { taxRate, logisticsRate, entregaLocalRate, retiradaFabricaRate, fatEfetivado, cmvTotal, imposto, entregaLocal, retiradaFabrica };
 }
 
 function saveQtyDismissed() {
