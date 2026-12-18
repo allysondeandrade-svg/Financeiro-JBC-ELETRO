@@ -71,6 +71,7 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "pedido", label: "Pedido" },
   { key: "situacao", label: "Situação" },
   { key: "entrega", label: "Entrega" },
+  { key: "rastreio", label: "Rastreio" },
   { key: "margem", label: "Margem" }
 ];
 
@@ -124,6 +125,9 @@ const state = {
   })(),
   upsellerTrackToOrderMap: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_upseller_track_map_v1") || "{}"); } catch { return {}; }
+  })(),
+  orderToTrackMap: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_order_to_track_map_v1") || "{}"); } catch { return {}; }
   })(),
   m10AppliedMap: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_m10_applied_v1") || "{}"); } catch { return {}; }
@@ -726,6 +730,11 @@ document.getElementById("file-upseller").addEventListener("change", async e => {
 
       if (trackCode && trackCode !== "-" && keys[0]) {
         state.upsellerTrackToOrderMap[trackCode] = keys[0];
+        // Para Shopee/Amazon (e nao-ML), UpSeller e a fonte principal do Rastreio
+        if (!isMl) {
+          if (!state.orderToTrackMap) state.orderToTrackMap = {};
+          keys.forEach(k => { state.orderToTrackMap[k] = trackCode; });
+        }
       }
 
       keys.forEach(k => {
@@ -1002,7 +1011,10 @@ async function handleBulkFiles(fileList) {
 
           const shipId = idxShip !== -1 ? cleanOrderId(row[idxShip]) : "";
           if (shipId && shipId.length >= 6) {
-            state.upsellerTrackToOrderMap[shipId.toUpperCase()] = pedido;
+            const shipUp = shipId.toUpperCase();
+            state.upsellerTrackToOrderMap[shipUp] = pedido;
+            if (!state.orderToTrackMap) state.orderToTrackMap = {};
+            state.orderToTrackMap[pedido] = shipUp;
             mlTrackCount++;
           }
 
@@ -1700,6 +1712,7 @@ function saveToLocalStorage() {
   safeSet("jbc_upseller_qty_map", JSON.stringify(state.upsellerQtyMap));
   safeSet("jbc_upseller_price_map", JSON.stringify(state.upsellerPriceMap));
   safeSet("jbc_upseller_track_map_v1", JSON.stringify(state.upsellerTrackToOrderMap || {}));
+  safeSet("jbc_order_to_track_map_v1", JSON.stringify(state.orderToTrackMap || {}));
   safeSet("jbc_m10_applied_v1", JSON.stringify(state.m10AppliedMap || {}));
   safeSet("jbc_returns_map", JSON.stringify(state.returnsMap));
   safeSet("jbc_amazon_refund_fees", JSON.stringify(state.amazonRefundFeeMap));
@@ -2706,6 +2719,17 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
         case "entrega":
           return `<td><input class="inline-edit" type="text" data-field="entrega" value="${o.entrega || ""}" /></td>`;
+        case "rastreio": {
+          let rast = (state.orderToTrackMap && state.orderToTrackMap[o.pedido]) || "";
+          if (!rast && state.m10AppliedMap && state.m10AppliedMap[o.pedido]) {
+            rast = state.m10AppliedMap[o.pedido].rastreio || "";
+          }
+          if (!rast && state.upsellerTrackToOrderMap) {
+            const found = Object.keys(state.upsellerTrackToOrderMap).find(k => state.upsellerTrackToOrderMap[k] === o.pedido);
+            if (found) rast = found;
+          }
+          return `<td><code style="font-size:11.5px">${rast || "-"}</code></td>`;
+        }
         case "margem":
           return `<td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>`;
         default:
