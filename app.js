@@ -322,17 +322,18 @@ function buildSummaryFromOrders(orders) {
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
     const custoLog = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
-    const lbAjustado = Number(o.lucroBruto || 0) - custoLog;
-    const comAjustada = lbAjustado < 0 ? lbAjustado : lbAjustado * 0.25;
-    const llAjustado = lbAjustado - comAjustada;
-
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
+    const taxPedido = (!isCanceled && !isFacebook && preco > 0) ? (preco * taxRate) : 0;
+    const lbReal = Number(o.lucroBruto || 0) - taxPedido - custoLog;
+    const comAjustada = lbReal < 0 ? lbReal : lbReal * 0.25;
+    const llAjustado = lbReal - comAjustada;
+
     row.faturamento += preco;
     if (!isCanceled && !isFacebook && preco > 0) row.fatEfetivado += preco;
     row.recebido += rec;
     row.custo += custoPedido;
     row.custosOp += custoLog;
-    row.lucroBruto += lbAjustado;
+    row.lucroBruto += Number(o.lucroBruto || 0);
     row.comissao += comAjustada;
     row.lucroLiq += llAjustado;
     row.qtd += o.unid;
@@ -2743,10 +2744,15 @@ function renderDetailOrdersTable(allOrders) {
           return `<td>${formatBRL(logVal)}</td>`;
         case "lucroBrReal":
           return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}">${formatBRL(lucroRealEst)}</td>`;
-        case "comissao":
-          return `<td class="${o.comissao < 0 ? "num-neg" : ""}">${formatBRL(o.comissao)}</td>`;
-        case "lucroLiq":
-          return `<td class="${o.lucroLiq < 0 ? "num-neg" : ""}">${formatBRL(o.lucroLiq)}</td>`;
+        case "comissao": {
+          const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
+          return `<td class="${comReal < 0 ? "num-neg" : ""}">${formatBRL(comReal)}</td>`;
+        }
+        case "lucroLiq": {
+          const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
+          const liqReal = lucroRealEst - comReal;
+          return `<td class="${liqReal < 0 ? "num-neg" : ""}">${formatBRL(liqReal)}</td>`;
+        }
         case "p": {
           const curP = String(o.p || "NÃO PAGO").trim().toUpperCase();
           const pOpts = ["NÃO PAGO", "PAGO"];
@@ -2795,8 +2801,12 @@ function renderDetailOrdersTable(allOrders) {
           }
           return `<td><code style="font-size:11.5px">${rast || "-"}</code></td>`;
         }
-        case "margem":
-          return `<td><span class="margin-badge ${getMarginColorClass(o.margem)}">${formatPct(o.margem)}</span></td>`;
+        case "margem": {
+          const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
+          const liqReal = lucroRealEst - comReal;
+          const margemReal = o.preco > 0 ? liqReal / o.preco : 0;
+          return `<td><span class="margin-badge ${getMarginColorClass(margemReal)}">${formatPct(margemReal)}</span></td>`;
+        }
         default:
           return `<td></td>`;
       }
