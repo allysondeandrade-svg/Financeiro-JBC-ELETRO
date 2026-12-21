@@ -64,6 +64,7 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "lucroBruto", label: "Lucro Bruto" },
   { key: "imposto", label: "Imposto" },
   { key: "logistica", label: "Logística" },
+  { key: "juros", label: "Juros" },
   { key: "lucroBrReal", label: "Lucro Br Real" },
   { key: "comissao", label: "Comissão" },
   { key: "lucroLiq", label: "Lucro Liq" },
@@ -322,9 +323,10 @@ function buildSummaryFromOrders(orders) {
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
     const custoLog = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
+    const jurosPedido = (!isCanceled && custoPedido > 0) ? (custoPedido * (rates.jurosRate || 0)) : 0;
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
     const taxPedido = (!isCanceled && !isFacebook && preco > 0) ? (preco * taxRate) : 0;
-    const lbReal = Number(o.lucroBruto || 0) - taxPedido - custoLog;
+    const lbReal = Number(o.lucroBruto || 0) - taxPedido - custoLog - jurosPedido;
     const comAjustada = lbReal < 0 ? lbReal : lbReal * 0.25;
     const llAjustado = lbReal - comAjustada;
 
@@ -2662,8 +2664,9 @@ function renderDetailOrdersTable(allOrders) {
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
     const logVal = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
+    const jurosVal = (!isCanceled && custoPedido > 0) ? (custoPedido * (rates.jurosRate || 0)) : 0;
     const orderLogRate = isDirectOrFlex(o) ? rates.retiradaFabricaRate : rates.logisticsRate;
-    const lucroRealEst = Number(o.lucroBruto || 0) - taxVal - logVal;
+    const lucroRealEst = Number(o.lucroBruto || 0) - taxVal - logVal - jurosVal;
 
     const cells = visibleCols.map(col => {
       switch (col.key) {
@@ -2732,6 +2735,7 @@ function renderDetailOrdersTable(allOrders) {
             <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
             <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${taxLabel}</strong></div>
             <div class="recebido-pop-row"><span>${logLabel}</span><strong>${logDisplayVal}</strong></div>
+            <div class="recebido-pop-row"><span>Juros (${((rates.jurosRate || 0) * 100).toFixed(1).replace(".", ",")}% s/ Custo):</span><strong>${formatBRL(jurosVal)}</strong></div>
             <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real Est.:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
           </div>`;
           return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
@@ -2742,6 +2746,8 @@ function renderDetailOrdersTable(allOrders) {
           return `<td>${formatBRL(taxVal)}</td>`;
         case "logistica":
           return `<td>${formatBRL(logVal)}</td>`;
+        case "juros":
+          return `<td>${formatBRL(jurosVal)}</td>`;
         case "lucroBrReal":
           return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}">${formatBRL(lucroRealEst)}</td>`;
         case "comissao": {
@@ -3256,14 +3262,21 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
   const isNoteJuros = (n) => {
     const nm = normalizeHeader(n.marcador || "");
     const nd = normalizeHeader(n.descricao || "");
-    return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao")));
+    return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao") || nd.includes("cartao")));
   };
+  let noteJurosAntecip = 0, noteJurosCartao = 0, noteJurosOutros = 0;
   notesList.forEach(n => {
     const nm = normalizeHeader(n.marcador || "");
+    const nd = normalizeHeader(n.descricao || "");
     const v = Number(n.valor) || 0;
     if (nm.includes("entregalocal")) noteEntregaLocal += v;
     else if (nm.includes("gastopontual") || nm.includes("despesapontual") || nm.includes("uber")) noteDespPontual += v;
-    else if (isNoteJuros(n)) noteJuros += v;
+    else if (isNoteJuros(n)) {
+      noteJuros += v;
+      if (nd.includes("antecipacao")) noteJurosAntecip += v;
+      else if (nd.includes("cartao")) noteJurosCartao += v;
+      else noteJurosOutros += v;
+    }
     else if (nm.includes("prejuizo")) notePrejuizo += v;
     else if (nm.includes("despesafixa") || nm.includes("gastofixo") || nm.includes("imposto")) noteDespFixa += v;
     else if (nm.includes("retiradafabrica")) noteRetFab += v;
@@ -3337,7 +3350,7 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
       <tr><td class="exec-label">${btnRow("entrega_local", "Entrega Local")}</td><td class="exec-val">${formatBRL(entregaLocal)}</td></tr>
       <tr><td class="exec-label">${btnRow("m10_avulso", "Pedidos Avulso M10")}</td><td class="exec-val">${formatBRL(m10AvulsoTotal)}</td></tr>
       <tr><td class="exec-label">${btnRow("prejuizo", "Prejuízo")}</td><td class="exec-val">${formatBRL(prejuizoExtra)}</td></tr>
-      <tr><td class="exec-label">${btnRow("juros", "Juros")}</td><td class="exec-val">${formatBRL(juros)}</td></tr>
+      <tr><td class="exec-label">${btnRow("juros", "Juros")}${juros > 0 && hasNotes ? `<div class="muted" style="font-size:10.5px;font-weight:400;margin-top:2px">Antecip.: ${formatBRL(noteJurosAntecip)} · Cartão: ${formatBRL(noteJurosCartao)} · Juros: ${formatBRL(noteJurosOutros)}</div>` : ""}</td><td class="exec-val">${formatBRL(juros)}</td></tr>
       <tr><td class="exec-label">${btnRow("cancelamento", "Cancelamento")}</td><td class="exec-val ${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</td></tr>
       <tr><td class="exec-label">${btnRow("lucro_negativo", "Lucro Negativo")}</td><td class="exec-val ${lucroNegativo < 0 ? "num-neg" : ""}">${formatBRL(lucroNegativo)}</td></tr>
       <tr><td class="exec-label">${btnRow("disputa_ganha", "Disputa Ganha")}</td><td class="exec-val">${formatBRL(disputaGanha)}</td></tr>
@@ -4972,14 +4985,14 @@ function openExpenseDetailModal(key) {
     items = notesList.filter(n => {
       const nm = normalizeHeader(n.marcador || "");
       const nd = normalizeHeader(n.descricao || "");
-      return nm.includes("prejuizo") && !nd.includes("juros") && !nd.includes("antecipacao");
+      return nm.includes("prejuizo") && !nd.includes("juros") && !nd.includes("antecipacao") && !nd.includes("cartao");
     }).map(n => ({ data: n.data || "-", desc: n.descricao || "Prejuízo", plat: n.plataforma || "-", valor: n.valor }));
   } else if (key === "juros") {
-    title = "Juros / Antecipação";
+    title = "Juros (Antecipação, Juros e Cartão)";
     items = notesList.filter(n => {
       const nm = normalizeHeader(n.marcador || "");
       const nd = normalizeHeader(n.descricao || "");
-      return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao")));
+      return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao") || nd.includes("cartao")));
     }).map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
   } else if (key === "cancelamento") {
     title = "Cancelamentos (Devoluções Negativas)";
@@ -5070,6 +5083,7 @@ function computeGlobalRates(orders) {
   const notes = (state.noteData && state.noteData.notes) ? state.noteData.notes : [];
   let entregaLocal = 0;
   let retiradaFabrica = 0;
+  let jurosTotal = 0;
   let imposto = Number(execDesp.imposto || 0);
   if (imposto <= 0) {
     execFixas.forEach(item => {
@@ -5079,20 +5093,25 @@ function computeGlobalRates(orders) {
   notes.forEach(n => {
     const m = String(n.marcador || "").toLowerCase();
     const d = String(n.descricao || "").toLowerCase();
+    const mNorm = normalizeHeader(n.marcador || "");
+    const dNorm = normalizeHeader(n.descricao || "");
     const v = Number(n.valor || 0);
     if (m.includes("entrega local")) entregaLocal += v;
     else if (m.includes("retirada") || m.includes("fábrica") || m.includes("fabrica")) retiradaFabrica += v;
+    else if (mNorm.includes("juros") || (mNorm.includes("prejuizo") && (dNorm.includes("juros") || dNorm.includes("antecipacao") || dNorm.includes("cartao")))) jurosTotal += v;
     else if (imposto <= 0 && (m.includes("imposto") || d.includes("imposto"))) imposto += v;
   });
   if (entregaLocal <= 0) entregaLocal = Number(execDesp.entregaLocal || 0);
   if (retiradaFabrica <= 0) retiradaFabrica = Number(execDesp.retiradaFabrica || 0);
+  if (jurosTotal <= 0) jurosTotal = Number(execDesp.juros || 0);
   if (imposto <= 0) imposto = 8000;
 
   const taxRate = fatEfetivado > 0 ? imposto / fatEfetivado : 0;
   const entregaLocalRate = cmvEntregaLocal > 0 ? entregaLocal / cmvEntregaLocal : 0;
   const retiradaFabricaRate = cmvTotal > 0 ? retiradaFabrica / cmvTotal : 0;
+  const jurosRate = cmvTotal > 0 ? jurosTotal / cmvTotal : 0;
   const logisticsRate = entregaLocalRate + retiradaFabricaRate;
-  return { taxRate, logisticsRate, entregaLocalRate, retiradaFabricaRate, fatEfetivado, cmvTotal, imposto, entregaLocal, retiradaFabrica };
+  return { taxRate, logisticsRate, entregaLocalRate, retiradaFabricaRate, jurosRate, fatEfetivado, cmvTotal, imposto, entregaLocal, retiradaFabrica, jurosTotal };
 }
 
 function saveQtyDismissed() {
