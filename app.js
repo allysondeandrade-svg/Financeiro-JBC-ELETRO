@@ -3089,6 +3089,9 @@ function renderOverviewPage() {
     ? lowMargin.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span class="${p.lucro < 0 ? "num-neg" : ""}">${formatBRL(p.lucro)} &middot; <span class="margin-badge ${getMarginColorClass(p.margem)}">${formatPct(p.margem)}</span></span></div>`).join("")
     : emptyMsg;
 
+  // Curva ABC de Rentabilidade (ordenada por Lucro Liquido decrescente)
+  renderOverviewAbcCurve(skuList);
+
   // Graficos Chart.js
   if (typeof Chart === "undefined") return;
 
@@ -5704,6 +5707,106 @@ function renderSummaryDeliveryGroupCharts(orders) {
 // =========================================================
 const savedTheme = localStorage.getItem("jbc_theme_color");
 if (savedTheme) applyThemeColor(savedTheme, false);
+let _lastAbcSkuList = [];
+function renderOverviewAbcCurve(skuList) {
+  if (Array.isArray(skuList)) _lastAbcSkuList = skuList;
+  const kpisEl = document.getElementById("overview-abc-kpis");
+  const tbody = document.getElementById("overview-abc-tbody");
+  if (!kpisEl || !tbody) return;
+
+  const list = (_lastAbcSkuList || []).slice().sort((a, b) => b.lucro - a.lucro);
+  if (!list.length) {
+    kpisEl.innerHTML = "";
+    tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:18px">Carregue ou sincronize os pedidos para visualizar a Curva ABC.</td></tr>`;
+    return;
+  }
+
+  const totalPosProfit = list.reduce((s, x) => s + (x.lucro > 0 ? x.lucro : 0), 0);
+  let acc = 0;
+  const classified = list.map((item, idx) => {
+    const share = (totalPosProfit > 0 && item.lucro > 0) ? (item.lucro / totalPosProfit) : 0;
+    const prevAcc = acc;
+    acc += share;
+    let cls = "C";
+    if (item.lucro > 0) {
+      if (prevAcc < 0.80) cls = "A";
+      else if (prevAcc < 0.95) cls = "B";
+      else cls = "C";
+    }
+    return { ...item, rank: idx + 1, share, acc: item.lucro > 0 ? Math.min(1, acc) : 1, cls };
+  });
+
+  const stats = {
+    A: { count: 0, lucro: 0, fat: 0, color: "#16a34a", bg: "#dcfce7", label: "Classe A (até 80% do lucro)" },
+    B: { count: 0, lucro: 0, fat: 0, color: "#ca8a04", bg: "#fef9c3", label: "Classe B (80% a 95%)" },
+    C: { count: 0, lucro: 0, fat: 0, color: "#dc2626", bg: "#fee2e2", label: "Classe C (95%+ / prejuízo)" }
+  };
+  classified.forEach(x => {
+    stats[x.cls].count++;
+    stats[x.cls].lucro += x.lucro;
+    stats[x.cls].fat += x.fat;
+  });
+
+  kpisEl.innerHTML = ["A", "B", "C"].map(k => {
+    const st = stats[k];
+    const pctProfit = totalPosProfit > 0 ? (st.lucro / totalPosProfit) * 100 : 0;
+    return `
+      <div style="border:1px solid #e2e8f0;border-left:4px solid ${st.color};border-radius:10px;padding:10px 12px;background:#fff">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <span style="font-size:12px;font-weight:700;color:${st.color}">${st.label}</span>
+          <span style="background:${st.bg};color:${st.color};font-weight:800;font-size:11px;padding:2px 8px;border-radius:999px">${st.count} SKUs</span>
+        </div>
+        <div style="font-size:18px;font-weight:800;color:${st.lucro < 0 ? "#dc2626" : "#0f172a"}">${formatBRL(st.lucro)}</div>
+        <div class="muted" style="font-size:11.5px">Fat.: ${formatBRL(st.fat)} · ${pctProfit.toFixed(1).replace(".", ",")}% do lucro positivo</div>
+      </div>
+    `;
+  }).join("");
+
+  const clsFilter = (document.getElementById("abc-class-filter")?.value || "").trim();
+  const q = (document.getElementById("abc-search")?.value || "").trim().toLowerCase();
+  const filtered = classified.filter(x => {
+    if (clsFilter && x.cls !== clsFilter) return false;
+    if (q && !String(x.sku || "").toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:16px">Nenhum produto encontrado para o filtro selecionado.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(x => {
+    const st = stats[x.cls];
+    const accPct = (x.acc * 100).toFixed(1).replace(".", ",");
+    const sharePct = (x.share * 100).toFixed(1).replace(".", ",");
+    return `
+      <tr>
+        <td class="muted">${x.rank}</td>
+        <td><span style="display:inline-block;min-width:26px;text-align:center;font-weight:800;font-size:12px;padding:2px 8px;border-radius:999px;background:${st.bg};color:${st.color}">${x.cls}</span></td>
+        <td><strong>${x.sku}</strong></td>
+        <td>${x.qtd}</td>
+        <td>${formatBRL(x.fat)}</td>
+        <td class="${x.lucro < 0 ? "num-neg" : ""}"><strong>${formatBRL(x.lucro)}</strong></td>
+        <td><span class="margin-badge ${getMarginColorClass(x.margem)}">${formatPct(x.margem)}</span></td>
+        <td>${x.lucro > 0 ? sharePct + "%" : "—"}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:6px">
+            <div style="flex:1;height:7px;background:#e2e8f0;border-radius:999px;overflow:hidden">
+              <div style="width:${Math.min(100, x.acc * 100)}%;height:100%;background:${st.color}"></div>
+            </div>
+            <span style="font-size:11.5px;min-width:42px;text-align:right">${x.lucro > 0 ? accPct + "%" : "—"}</span>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+["abc-class-filter", "abc-search"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(el.type === "text" ? "input" : "change", () => renderOverviewAbcCurve());
+});
+
 const savedMonth = localStorage.getItem("jbc_active_month");
 if (savedMonth && MONTH_MAP[savedMonth]) {
   state.activeMonth = savedMonth;

@@ -187,6 +187,44 @@
           <div id="overview-low-margin" class="insight-list"></div>
         </div>
       </div>
+
+      <!-- Curva ABC de Rentabilidade -->
+      <div class="card" style="margin-top:16px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
+          <div>
+            <h3 style="margin:0">Curva ABC — Produtos Mais Rentáveis</h3>
+            <span class="muted" style="font-size:12px">Classificação por participação no Lucro Líquido acumulado: <strong>A</strong> (até 80%) · <strong>B</strong> (80% a 95%) · <strong>C</strong> (acima de 95% ou prejuízo)</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="abc-class-filter" class="input" style="min-width:140px">
+              <option value="">Todas as classes</option>
+              <option value="A">Somente Classe A</option>
+              <option value="B">Somente Classe B</option>
+              <option value="C">Somente Classe C</option>
+            </select>
+            <input type="text" id="abc-search" class="input" placeholder="Buscar SKU na Curva ABC..." style="min-width:200px" />
+          </div>
+        </div>
+        <div id="overview-abc-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px"></div>
+        <div class="table-wrap" style="max-height:420px;overflow-y:auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width:42px">#</th>
+                <th style="width:74px">Classe</th>
+                <th>Produto (SKU)</th>
+                <th>Qtd</th>
+                <th>Faturamento</th>
+                <th>Lucro Líquido</th>
+                <th>Margem</th>
+                <th>% Lucro</th>
+                <th style="min-width:140px">% Acumulado</th>
+              </tr>
+            </thead>
+            <tbody id="overview-abc-tbody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- ABA 1.8: COMPARAR MESES -->
@@ -838,6 +876,6 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261219a"></script>
+  <script src="app.js?v=20261221a"></script>
 </body>
 </html>
