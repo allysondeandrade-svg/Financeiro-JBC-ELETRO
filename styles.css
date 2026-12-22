@@ -49,6 +49,16 @@ body {
   gap: 12px;
 }
 
+.brand-logo-img {
+  height: 44px;
+  width: auto;
+  border-radius: 8px;
+  background: #000000;
+  padding: 3px 8px;
+  object-fit: contain;
+  display: block;
+}
+
 .brand-badge {
   background: #ffffff;
   color: var(--wine-dark);
@@ -95,11 +105,18 @@ body {
 }
 
 .month-select {
-  background: #ffffff;
-  color: var(--wine-dark);
+  background: transparent;
+  color: #ffffff;
   border: none;
   border-radius: 4px;
-  padding: 4px 8px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.month-select option {
+  background: var(--wine-dark);
+  color: #ffffff;
+}
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
