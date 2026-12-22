@@ -3188,13 +3188,21 @@ function renderOverviewPage() {
   });
 
   const funkoByUser = {
-    jeremias: "funko-jeremias.png",
-    allyson: "funko-allyson.png",
-    izabela: "funko-izabela.png",
-    johnathan: "funko-johnathan.png"
+    allyson: "funko-allyson.png?v=2",
+    izabela: "funko-izabela.png?v=2",
+    jeremias: "funko-jeremias.png?v=2",
+    johnathan: "funko-johnathan.png?v=2"
   };
 
-  const userRows = Object.values(byUser).sort((a, b) => b.fat - a.fat);
+  const userOrder = ["allyson", "izabela", "jeremias", "johnathan"];
+  const userRows = Object.values(byUser).sort((a, b) => {
+    const ia = userOrder.indexOf(String(a.user || "").trim().toLowerCase());
+    const ib = userOrder.indexOf(String(b.user || "").trim().toLowerCase());
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return b.fat - a.fat;
+  });
   const usersEl = document.getElementById("overview-users-table");
   if (usersEl) {
     usersEl.innerHTML = userRows.map(u => {
@@ -3202,7 +3210,7 @@ function renderOverviewPage() {
       const uKey = String(u.user || "").trim().toLowerCase();
       const avatarSrc = funkoByUser[uKey] || "";
       const avatarHtml = avatarSrc
-        ? `<img src="${avatarSrc}" alt="${u.user}" style="width:96px;height:96px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.35))" />`
+        ? `<img src="${avatarSrc}" alt="${u.user}" style="width:96px;height:96px;object-fit:contain;flex-shrink:0" />`
         : `<div style="width:96px;height:96px;border-radius:12px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;flex-shrink:0">${String(u.user || "?")[0]}</div>`;
       return `
         <div class="kpi-card" style="display:flex;align-items:center;gap:14px;padding:16px 18px">
