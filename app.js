@@ -5924,14 +5924,26 @@ function renderPricingThermometer(orders) {
     const saldoProj = (fatProj * TARGET_RATE) - custoProj;
     const saldoColor = saldoProj >= 0 ? "#16a34a" : "#dc2626";
     projHtml = `
-      <div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:12.5px">
-        <div style="font-weight:700;color:#0f172a;margin-bottom:4px">
-          📈 Estimativa de Fechamento do Mês (base: dia ${dayRef} de ${daysInMonth} · margem de erro ±10%)
+      <div style="margin-top:14px;padding:14px 16px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1">
+        <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:10px">
+          📈 Estimativa de Fechamento do Mês <span style="font-size:12.5px;font-weight:500;color:#64748b">(base: dia ${dayRef} de ${daysInMonth} · margem de erro ±10%)</span>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:#334155">
-          <span>Fat. projetado: <strong>${formatBRL(fatProj)}</strong> <span class="muted">(${formatBRL(fatProjMin)} a ${formatBRL(fatProjMax)})</span></span>
-          <span>Taxa projetada: <strong>${(taxaProj * 100).toFixed(2).replace(".", ",")}%</strong> <span class="muted">(${(taxaProjOtim * 100).toFixed(2).replace(".", ",")}% a ${(taxaProjPess * 100).toFixed(2).replace(".", ",")}%)</span></span>
-          <span>Resultado estimado vs 4%: <strong style="color:${saldoColor}">${saldoProj >= 0 ? "Folga de +" : "Déficit de "}${formatBRL(saldoProj)}</strong></span>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+          <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px">
+            <div class="muted" style="font-size:12px">Faturamento Projetado</div>
+            <div style="font-size:19px;font-weight:800;color:#0f172a">${formatBRL(fatProj)}</div>
+            <div class="muted" style="font-size:11.5px">${formatBRL(fatProjMin)} a ${formatBRL(fatProjMax)}</div>
+          </div>
+          <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px">
+            <div class="muted" style="font-size:12px">Taxa Projetada</div>
+            <div style="font-size:19px;font-weight:800;color:#2563eb">${(taxaProj * 100).toFixed(2).replace(".", ",")}%</div>
+            <div class="muted" style="font-size:11.5px">${(taxaProjOtim * 100).toFixed(2).replace(".", ",")}% a ${(taxaProjPess * 100).toFixed(2).replace(".", ",")}%</div>
+          </div>
+          <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px">
+            <div class="muted" style="font-size:12px">Resultado Estimado vs 4%</div>
+            <div style="font-size:19px;font-weight:800;color:${saldoColor}">${saldoProj >= 0 ? "Folga de +" : "Déficit de "}${formatBRL(saldoProj)}</div>
+            <div class="muted" style="font-size:11.5px">${saldoProj >= 0 ? "Dentro da meta de 4%" : "Acima da meta de 4%"}</div>
+          </div>
         </div>
       </div>
     `;
