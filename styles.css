@@ -1992,9 +1992,20 @@ html.dark-mode .checklist-base-date {
 
 html.dark-mode .kpi-value,
 html.dark-mode .checklist-base-count,
+html.dark-mode h1,
 html.dark-mode h2,
-html.dark-mode h3 {
-  color: #f8fafc;
+html.dark-mode h3,
+html.dark-mode h4 {
+  color: #f8fafc !important;
+}
+
+html.dark-mode #expense-detail-overlay > div,
+html.dark-mode .modal-card,
+html.dark-mode .popup-card,
+html.dark-mode .confirm-card {
+  background: #111827 !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #1e293b !important;
 }
 
 html.dark-mode .status-pill {

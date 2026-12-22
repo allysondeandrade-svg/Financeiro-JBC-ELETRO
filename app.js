@@ -3267,7 +3267,7 @@ function renderOverviewPage() {
       datasets: [{
         data: delEntries.length ? delEntries.map(([, v]) => v) : [1],
         backgroundColor: delEntries.length ? delEntries.map(([k]) => getDeliveryChartColor(k)) : ["#e5e7eb"],
-        borderWidth: 1
+        borderWidth: 0
       }]
     },
     options: {
@@ -5853,8 +5853,7 @@ function renderDetailDeliveryChart(orders) {
       datasets: [{
         data: entries.map(e => e[1]),
         backgroundColor: entries.map(([k]) => getDeliveryChartColor(k)),
-        borderWidth: 2,
-        borderColor: "#ffffff"
+        borderWidth: 0
       }]
     },
     options: {
@@ -5933,8 +5932,7 @@ function renderSummaryDeliveryGroupCharts(orders) {
         datasets: [{
           data: entries.map(e => e[1]),
           backgroundColor: entries.map(([k]) => getDeliveryChartColor(k)),
-          borderWidth: 2,
-          borderColor: "#ffffff"
+          borderWidth: 0
         }]
       },
       options: {
