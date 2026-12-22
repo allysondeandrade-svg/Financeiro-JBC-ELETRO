@@ -504,11 +504,12 @@ function renderMarketplacesTable(summaryRows) {
   enriched.forEach(row => {
     const style = styleByName[row.name] || { bg: "#374151", color: "#ffffff" };
     const tr = document.createElement("tr");
+    tr.dataset.openPlatform = row.name;
 
     tr.innerHTML = orderedCols
       .map(col => {
         if (col.key === "name") {
-          return `<td class="cell-platform" data-open-platform="${row.name}" title="Clique para ver pedidos e resumo de ${row.name}" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
+          return `<td class="cell-platform" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
         }
         if (col.key === "margem") {
           const mClass = getMarginColorClass(row.margem);

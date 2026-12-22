@@ -835,15 +835,26 @@ body {
   margin-bottom: 18px;
 }
 
-/* Plataforma clicavel na tela inicial */
+/* Linha inteira clicavel na tela inicial */
+.marketplaces-table tbody tr {
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.marketplaces-table tbody tr:hover {
+  transform: scale(1.012);
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
 .marketplaces-table tbody td.cell-platform {
   cursor: pointer;
   transition: filter 0.15s ease;
 }
 
 .marketplaces-table tbody td.cell-platform:hover {
-  filter: brightness(0.92);
-  text-decoration: underline;
+  filter: brightness(0.95);
 }
 
 /* Pagina de Detalhes da Plataforma */
