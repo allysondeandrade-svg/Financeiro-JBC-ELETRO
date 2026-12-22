@@ -6884,6 +6884,7 @@ function renderOverviewSpotlightPanel() {
 document.getElementById("overview-kpis")?.addEventListener("click", e => {
   const card = e.target.closest("[data-ov-block]");
   if (!card || !_lastOverviewBlocksCtx) return;
+  e.stopPropagation();
   const k = card.dataset.ovBlock;
   if (!_lastOverviewBlocksCtx.blockDefs[k]?.clickable) return;
   if (k === "lucro_liq_final" || k === "margem_liq_final") {
