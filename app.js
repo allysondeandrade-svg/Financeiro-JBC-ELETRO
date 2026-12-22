@@ -3225,10 +3225,12 @@ function renderOverviewPage() {
   // Graficos Chart.js
   if (typeof Chart === "undefined") return;
 
-  // 1. Participacao (%) por Plataforma
+  // 1. Participacao (%) por Plataforma (se o canvas existir)
   const activePlatforms = summaryRows.filter(r => r.faturamento > 0);
-  if (chartInstances.platforms) chartInstances.platforms.destroy();
-  chartInstances.platforms = new Chart(document.getElementById("chart-platforms"), {
+  if (chartInstances.platforms) { chartInstances.platforms.destroy(); chartInstances.platforms = null; }
+  const cPlatEl = document.getElementById("chart-platforms");
+  if (cPlatEl) {
+    chartInstances.platforms = new Chart(cPlatEl, {
     type: "doughnut",
     data: {
       labels: activePlatforms.map(r => r.name),
@@ -3260,9 +3262,11 @@ function renderOverviewPage() {
   const delEntries = Object.entries(byDelivery).sort((a, b) => b[1] - a[1]);
   const delTotal = delEntries.reduce((acc, [, v]) => acc + v, 0);
   const delPalette = ["#5c1133", "#2563eb", "#f59e0b", "#16a34a", "#dc2626", "#7c3aed", "#0891b2", "#6b7280"];
-  if (chartInstances.deliveries) chartInstances.deliveries.destroy();
+  // 2. Formas de Entrega (% Pedidos)
+  if (chartInstances.deliveries) { chartInstances.deliveries.destroy(); chartInstances.deliveries = null; }
   renderSummaryDeliveryGroupCharts(state.processedOrders);
-  chartInstances.deliveries = new Chart(document.getElementById("chart-deliveries"), {
+  const cDelEl = document.getElementById("chart-deliveries");
+  if (cDelEl) chartInstances.deliveries = new Chart(cDelEl, {
     type: "doughnut",
     data: {
       labels: delEntries.length ? delEntries.map(([k]) => k) : ["Sem pedidos carregados"],
@@ -3291,9 +3295,10 @@ function renderOverviewPage() {
     }
   });
 
-  // 3. Lucro Liquido por Plataforma
-  if (chartInstances.profitPlatform) chartInstances.profitPlatform.destroy();
-  chartInstances.profitPlatform = new Chart(document.getElementById("chart-profit-platform"), {
+  // 3. Lucro Liquido por Plataforma (se o canvas existir)
+  if (chartInstances.profitPlatform) { chartInstances.profitPlatform.destroy(); chartInstances.profitPlatform = null; }
+  const cProfEl = document.getElementById("chart-profit-platform");
+  if (cProfEl) chartInstances.profitPlatform = new Chart(cProfEl, {
     type: "bar",
     data: {
       labels: activePlatforms.map(r => r.name),
@@ -6375,7 +6380,7 @@ document.getElementById("returns-kpi-grid")?.addEventListener("click", e => {
 // RESUMO GERAL: BLOCOS KPI ARRASTAVEIS + PAINEL DESTAQUE INLINE
 // =========================================================
 const DEFAULT_OVERVIEW_BLOCKS = [
-  "faturamento", "recebido", "lucro_bruto", "ticket_medio", "unidades", "taxa_extra",
+  "faturamento", "recebido", "lucro_bruto", "lucro_bruto_real", "ticket_medio", "unidades", "taxa_extra",
   "desp_fixa", "desp_pontual", "ret_fabrica", "entrega_local", "m10_avulso",
   "trafego", "prejuizo", "juros", "devol_mes_ant", "cancelamento", "lucro_negativo", "disputa_ganha"
 ];
@@ -6471,7 +6476,20 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
     .filter(x => x.valor < 0);
   const cancelamento = negReturns.reduce((a, x) => a + x.valor, 0);
   const lucroNegativo = lossOrders.reduce((a, o) => a + (Number(o.lucroLiq) || 0), 0);
-  const disputaGanha = (orders || []).filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha")).reduce((a, o) => a + (Number(o.recebido) || 0), 0);
+  const disputaReturns = Object.values(state.returnsMap || {})
+    .filter(ret => getReturnBadgeInfo(ret.status).key === "disputa")
+    .map(ret => {
+      const ord = (orders || []).find(o => o.pedido === ret.pedido);
+      const sale = state.salesMap ? state.salesMap[ret.pedido] : null;
+      const val = (ret.valorPlanilha !== undefined && ret.valorPlanilha !== null && ret.valorPlanilha !== "" && Number(ret.valorPlanilha) !== 0)
+        ? Number(ret.valorPlanilha)
+        : (ord ? Number(ord.recebido || 0) : (sale ? Number(sale.liqMkt || 0) : 0));
+      return { data: ret.pedido, desc: `${ret.sku || (ord ? ord.produto : "-")} (Disputa Aprovada)`, plat: ret.plataforma || (ord ? ord.marketplace : "-"), valor: val };
+    });
+  const disputaGanha = disputaReturns.reduce((a, x) => a + (Number(x.valor) || 0), 0);
+
+  // Lucro Bruto Real total (Lucro Bruto - Imposto - Logistica - Juros)
+  const totalLucroBrReal = (summaryRows || []).reduce((a, r) => a + (Number(r.comissao || 0) + Number(r.lucroLiq || 0)), 0);
 
   const orderIdSet = new Set((orders || []).map(o => o.pedido));
   const prevMonthReturns = Object.values(state.returnsMap || {})
@@ -6491,9 +6509,10 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
   const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
 
   const blockDefs = {
-    faturamento: { label: "Faturamento Total", valHtml: formatBRL(totalFat), valRaw: totalFat, clickable: false },
-    recebido: { label: "Recebido Total", valHtml: formatBRL(totalRec), valRaw: totalRec, clickable: false },
-    lucro_bruto: { label: "Lucro Bruto", valHtml: formatBRL(totalLucroB), valRaw: totalLucroB, clickable: false },
+    faturamento: { label: "Faturamento Total", valHtml: formatBRL(totalFat), valRaw: totalFat, clickable: true },
+    recebido: { label: "Recebido Total", valHtml: formatBRL(totalRec), valRaw: totalRec, clickable: true },
+    lucro_bruto: { label: "Lucro Bruto", valHtml: formatBRL(totalLucroB), valRaw: totalLucroB, clickable: true },
+    lucro_bruto_real: { label: "Lucro Bruto Real", valHtml: `<span class="${totalLucroBrReal < 0 ? "num-neg" : ""}">${formatBRL(totalLucroBrReal)}</span>`, valRaw: totalLucroBrReal, clickable: true },
     ticket_medio: { label: "Ticket Médio", valHtml: formatBRL(ticketMedio), valRaw: ticketMedio, clickable: false },
     unidades: { label: "Unidades / Prejuízos", valHtml: `${totalQtd} <span style="font-size:13px" class="${lossOrders.length > 0 ? "num-neg" : "muted"}">(${lossOrders.length} prej.)</span>`, valRaw: totalQtd, clickable: false },
     taxa_extra: { label: "Taxa Extra Precificação", valHtml: `<span style="color:#60a5fa">${formatPct(taxaExtraPct)}</span>`, valRaw: taxaExtraPct, clickable: false },
@@ -6511,7 +6530,7 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
     disputa_ganha: { label: "Disputa Ganha", valHtml: formatBRL(disputaGanha), valRaw: disputaGanha, clickable: true }
   };
 
-  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, prevMonthReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat };
+  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, prevMonthReturns, disputaReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat };
 
   const prefs = getOverviewBlockPrefs();
   const hiddenSet = new Set(prefs.hidden);
@@ -6551,34 +6570,150 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
   renderOverviewSpotlightPanel();
 }
 
+let _spotChartPie = null;
+let _spotChartBar = null;
+
 function renderOverviewSpotlightPanel() {
   const spotEl = document.getElementById("overview-spotlight-panel");
   if (!spotEl || !_lastOverviewBlocksCtx) return;
   const ctx = _lastOverviewBlocksCtx;
   const key = _overviewActiveSpotlight;
 
+  if (_spotChartPie) { _spotChartPie.destroy(); _spotChartPie = null; }
+  if (_spotChartBar) { _spotChartBar.destroy(); _spotChartBar = null; }
+
   if (!key || !ctx.blockDefs[key]) {
-    // Padrao: Lucro Liquido + Margem Liquida em um unico bloco destaque
+    // Padrao: Lucro Liquido + Margem abaixo a esquerda, e os 2 graficos a direita (altura fixa 310px)
     const isNeg = ctx.lucroLiqFinal < 0;
     spotEl.innerHTML = `
-      <div class="kpi-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;padding:22px 28px">
-        <div>
-          <div class="kpi-label" style="font-size:15px;margin-bottom:4px">Lucro Líquido Final</div>
-          <div class="${isNeg ? "num-neg" : ""}" style="font-size:34px;font-weight:800;line-height:1.1">${formatBRL(ctx.lucroLiqFinal)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
+        <div class="kpi-card" style="flex:0 0 280px;height:310px;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:24px">
+          <div>
+            <div class="kpi-label" style="font-size:15px;margin-bottom:4px">Lucro Líquido Final</div>
+            <div class="${isNeg ? "num-neg" : ""}" style="font-size:32px;font-weight:800;line-height:1.1">${formatBRL(ctx.lucroLiqFinal)}</div>
+          </div>
+          <div style="border-top:1px solid #33415533;padding-top:14px">
+            <div class="kpi-label" style="font-size:15px;margin-bottom:4px">Margem Líquida</div>
+            <div style="font-size:28px;font-weight:800"><span class="margin-badge ${getMarginColorClass(ctx.margemLiqFinal)}" style="font-size:24px">${formatPct(ctx.margemLiqFinal)}</span></div>
+          </div>
         </div>
-        <div style="text-align:right">
-          <div class="kpi-label" style="font-size:15px;margin-bottom:4px">Margem Líquida</div>
-          <div style="font-size:30px;font-weight:800"><span class="margin-badge ${getMarginColorClass(ctx.margemLiqFinal)}" style="font-size:26px">${formatPct(ctx.margemLiqFinal)}</span></div>
+        <div class="chart-card" style="flex:1;min-width:300px;height:310px;margin:0;display:flex;flex-direction:column">
+          <h3 style="margin-bottom:8px">Participação por Plataforma (% Faturamento)</h3>
+          <div style="flex:1;position:relative;min-height:0"><canvas id="spot-chart-platforms"></canvas></div>
+        </div>
+        <div class="chart-card" style="flex:1;min-width:300px;height:310px;margin:0;display:flex;flex-direction:column">
+          <h3 style="margin-bottom:8px">Lucro Líquido por Plataforma (R$)</h3>
+          <div style="flex:1;position:relative;min-height:0"><canvas id="spot-chart-profit"></canvas></div>
         </div>
       </div>
     `;
+    if (typeof Chart !== "undefined") {
+      const isDark = document.documentElement.classList.contains("dark-mode");
+      const txtColor = isDark ? "#ffffff" : "#334155";
+      const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
+      const colorByPlat = {};
+      (state.platforms || []).forEach(p => { colorByPlat[p.name] = p.bg || "#475569"; });
+      const activeP = (ctx.summaryRows || []).filter(r => r.faturamento > 0);
+      const pieCanvas = document.getElementById("spot-chart-platforms");
+      if (pieCanvas) {
+        _spotChartPie = new Chart(pieCanvas.getContext("2d"), {
+          type: "doughnut",
+          data: {
+            labels: activeP.map(r => r.name),
+            datasets: [{
+              data: activeP.map(r => +r.faturamento.toFixed(2)),
+              backgroundColor: activeP.map(r => colorByPlat[r.name] || "#64748b"),
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: "right", labels: { color: txtColor, boxWidth: 11, font: { size: 11, family: "Montserrat" } } }
+            }
+          }
+        });
+      }
+      const barCanvas = document.getElementById("spot-chart-profit");
+      if (barCanvas) {
+        _spotChartBar = new Chart(barCanvas.getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: activeP.map(r => r.name),
+            datasets: [{
+              label: "Lucro Líquido",
+              data: activeP.map(r => +r.lucroLiq.toFixed(2)),
+              backgroundColor: activeP.map(r => colorByPlat[r.name] || "#64748b"),
+              borderRadius: 4,
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: txtColor, font: { size: 10 } }, grid: { color: gridColor } },
+              y: { ticks: { color: txtColor, callback: v => "R$ " + v }, grid: { color: gridColor } }
+            }
+          }
+        });
+      }
+    }
     return;
   }
 
   const def = ctx.blockDefs[key];
   let rightHtml = "";
 
-  if (key === "trafego" || key === "prejuizo") {
+  if (key === "faturamento" || key === "lucro_bruto" || key === "lucro_bruto_real") {
+    const byFam = {};
+    (ctx.summaryRows || []).forEach(r => {
+      const fam = getPlatformFamily(r.name);
+      if (!byFam[fam]) byFam[fam] = { fam, fat: 0, lb: 0, lbr: 0, qtd: 0 };
+      byFam[fam].fat += Number(r.faturamento || 0);
+      byFam[fam].lb += Number(r.lucroBruto || 0);
+      byFam[fam].lbr += Number(r.comissao || 0) + Number(r.lucroLiq || 0);
+      byFam[fam].qtd += Number(r.qtd || 0);
+    });
+    const famRows = Object.values(byFam).filter(x => x.fat > 0 || x.qtd > 0).sort((a, b) => b.fat - a.fat);
+    const totalRef = famRows.reduce((s, x) => s + (key === "faturamento" ? x.fat : (key === "lucro_bruto" ? x.lb : x.lbr)), 0);
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Plataforma (Agrupado)</th><th>Pedidos/Un</th><th>${def.label}</th><th>Participação</th></tr></thead>
+            <tbody>
+              ${famRows.map(x => {
+                const v = key === "faturamento" ? x.fat : (key === "lucro_bruto" ? x.lb : x.lbr);
+                const pct = totalRef !== 0 ? (v / totalRef) * 100 : 0;
+                return `<tr><td style="text-align:left;font-weight:700">${x.fam}</td><td>${x.qtd}</td><td class="${v < 0 ? "num-neg" : ""}"><strong>${formatBRL(v)}</strong></td><td>${pct.toFixed(1).replace(".", ",")}%</td></tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (key === "recebido") {
+    const activeRows = (ctx.summaryRows || []).filter(r => r.faturamento > 0 || r.recebido !== 0);
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Plataforma</th><th>Faturamento</th><th>Recebido</th><th>Taxas (R$)</th><th>Taxa (%)</th></tr></thead>
+            <tbody>
+              ${activeRows.map(r => {
+                const taxaR = Math.max(0, Number(r.faturamento || 0) - Number(r.recebido || 0));
+                const taxaP = r.faturamento > 0 ? (taxaR / r.faturamento) * 100 : 0;
+                return `<tr><td style="text-align:left;font-weight:600">${r.name}</td><td>${formatBRL(r.faturamento)}</td><td>${formatBRL(r.recebido)}</td><td class="num-neg">${formatBRL(taxaR)}</td><td><strong>${taxaP.toFixed(1).replace(".", ",")}%</strong></td></tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (key === "trafego" || key === "prejuizo") {
     const isTraf = key === "trafego";
     const storagePrefix = isTraf ? "jbc_ov_trafego_v1" : "jbc_ov_prejuizo_v1";
     const mapObj = isTraf ? ctx.trafegoMap : ctx.prejuizoPlatMap;
@@ -6595,8 +6730,8 @@ function renderOverviewSpotlightPanel() {
       `;
     }).join("");
     rightHtml = `
-      <div class="table-card" style="margin:0;flex:1;min-width:300px">
-        <div class="table-scroll" style="max-height:290px;overflow-y:auto">
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
           <table class="orders-table">
             <thead><tr><th style="text-align:left">Plataforma</th><th style="text-align:right">${isTraf ? "Tráfego Investido (R$)" : "Prejuízo por Plataforma (R$)"}</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
@@ -6627,11 +6762,11 @@ function renderOverviewSpotlightPanel() {
     } else if (key === "lucro_negativo") {
       items = (ctx.lossOrders || []).map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.lucroLiq }));
     } else if (key === "disputa_ganha") {
-      items = (ctx.orders || []).filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha")).map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.recebido }));
+      items = ctx.disputaReturns || [];
     }
     rightHtml = `
-      <div class="table-card" style="margin:0;flex:1;min-width:300px">
-        <div class="table-scroll" style="max-height:290px;overflow-y:auto">
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
           <table class="orders-table">
             <thead><tr><th>Data / Pedido</th><th style="text-align:left">Descrição / Nome</th><th>Plataforma</th><th>Valor</th></tr></thead>
             <tbody>
@@ -6645,7 +6780,7 @@ function renderOverviewSpotlightPanel() {
 
   spotEl.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
-      <div class="kpi-card" style="min-width:260px;flex:0 0 280px;display:flex;flex-direction:column;justify-content:center;padding:22px 24px;position:relative">
+      <div class="kpi-card" style="min-width:260px;flex:0 0 280px;height:310px;display:flex;flex-direction:column;justify-content:center;padding:22px 24px;position:relative">
         <button type="button" id="btn-close-spotlight" class="btn btn-secondary btn-sm" style="position:absolute;top:12px;right:12px;padding:3px 8px;font-size:11px">✕</button>
         <div class="kpi-label" style="font-size:16px;margin-bottom:8px">${def.label}</div>
         <div style="font-size:32px;font-weight:800;line-height:1.1">${def.valHtml}</div>

@@ -167,20 +167,8 @@
         </div>
       </div>
 
-      <!-- Graficos -->
-      <div class="charts-grid">
-        <div class="chart-card">
-          <h3>Participação por Plataforma (% Faturamento)</h3>
-          <div class="chart-wrap"><canvas id="chart-platforms"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <h3>Formas de Entrega (% Pedidos)</h3>
-          <div class="chart-wrap"><canvas id="chart-deliveries"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <h3>Lucro Líquido por Plataforma (R$)</h3>
-          <div class="chart-wrap"><canvas id="chart-profit-platform"></canvas></div>
-        </div>
+      <!-- Desempenho por Usuario Responsavel -->
+      <div class="charts-grid" style="grid-template-columns:1fr">
         <div class="chart-card">
           <h3>Desempenho por Usuário Responsável</h3>
           <div id="overview-users-table" class="insight-list" style="margin-top:8px"></div>
@@ -940,7 +928,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222z"></script>
+  <script src="app.js?v=20261222z2"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });
