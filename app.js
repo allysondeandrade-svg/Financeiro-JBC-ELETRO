@@ -4432,18 +4432,18 @@ function renderReturnsPage() {
 
   tbody.innerHTML = filtered.map(r => {
     const prevMonthBadge = !r.inOrders
-      ? ` <span class="return-badge return-badge-orange" title="Pedido liberado em mês anterior e reembolsado neste mês">📅</span>`
+      ? ` <span class="return-badge ${r.checked ? "return-badge-green" : "return-badge-orange"}" style="${r.checked ? "background:#16a34a;color:#fff" : ""}" title="${r.checked ? "Conferido ✓ — Mês anterior" : "Pedido liberado em mês anterior e reembolsado neste mês"}">📅</span>`
       : "";
     return `
     <tr>
       <td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>
       <td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>
-      <td>${r.plataforma}</td>
+      <td><button type="button" class="exec-detail-btn" data-jump-return-plat="${r.plataforma}" data-jump-return-ped="${r.pedido}" title="Abrir ${r.plataforma} filtrado neste pedido">${r.plataforma}</button></td>
       <td><strong>${r.sku}</strong></td>
       <td>${r.status || "-"}</td>
       <td>${r.solucao || "-"}</td>
       <td style="text-align:left">${r.motivo || "-"}</td>
-      <td class="${r.valorFinal < 0 ? "num-neg" : ""}">${formatBRL(r.valorFinal)}</td>
+      <td><input type="text" class="inline-edit num-input ${r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${formatBRL(r.valorFinal)}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza Devoluções Mês Anterior)" /></td>
       <td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>
       <td style="text-align:center"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a" title="Marcar devolução como conferida" /></td>
     </tr>
@@ -4478,8 +4478,39 @@ document.addEventListener("click", e => {
 
 document.getElementById("returns-tbody")?.addEventListener("change", e => {
   const cb = e.target.closest("input[data-return-check-box]");
-  if (!cb) return;
-  toggleReturnChecked(cb.dataset.returnCheckBox);
+  if (cb) {
+    toggleReturnChecked(cb.dataset.returnCheckBox);
+    return;
+  }
+  const valInp = e.target.closest("input[data-return-val-edit]");
+  if (valInp) {
+    const ped = valInp.dataset.returnValEdit;
+    const newVal = parseNumber(valInp.value);
+    if (ped && state.returnsMap && state.returnsMap[ped]) {
+      state.returnsMap[ped].valorPlanilha = newVal;
+      valInp.value = formatBRL(newVal);
+      saveToLocalStorage();
+      syncReturnsToGoogleSheet();
+      renderReturnsPage();
+      renderOverviewPage();
+    }
+  }
+});
+
+document.getElementById("returns-tbody")?.addEventListener("click", e => {
+  const jumpBtn = e.target.closest("[data-jump-return-plat]");
+  if (jumpBtn) {
+    const plat = jumpBtn.dataset.jumpReturnPlat;
+    const ped = jumpBtn.dataset.jumpReturnPed;
+    if (plat && typeof openPlatformDetail === "function") {
+      openPlatformDetail(plat);
+      const searchEl = document.getElementById("detail-filter-search");
+      if (searchEl && ped) {
+        searchEl.value = ped;
+        renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+      }
+    }
+  }
 });
 
 ["search-returns", "filter-return-platform", "filter-return-status", "filter-return-presence"].forEach(id => {
@@ -6346,7 +6377,7 @@ document.getElementById("returns-kpi-grid")?.addEventListener("click", e => {
 const DEFAULT_OVERVIEW_BLOCKS = [
   "faturamento", "recebido", "lucro_bruto", "ticket_medio", "unidades", "taxa_extra",
   "desp_fixa", "desp_pontual", "ret_fabrica", "entrega_local", "m10_avulso",
-  "trafego", "prejuizo", "juros", "cancelamento", "lucro_negativo", "disputa_ganha"
+  "trafego", "prejuizo", "juros", "devol_mes_ant", "cancelamento", "lucro_negativo", "disputa_ganha"
 ];
 let _overviewActiveSpotlight = null;
 let _overviewDragBlockKey = null;
@@ -6442,7 +6473,20 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
   const lucroNegativo = lossOrders.reduce((a, o) => a + (Number(o.lucroLiq) || 0), 0);
   const disputaGanha = (orders || []).filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha")).reduce((a, o) => a + (Number(o.recebido) || 0), 0);
 
-  const totalDespesas = despFixa + despPontual + retFabrica + entregaLocal + prejuizoTotal + juros + m10AvulsoTotal + trafegoTotal;
+  const orderIdSet = new Set((orders || []).map(o => o.pedido));
+  const prevMonthReturns = Object.values(state.returnsMap || {})
+    .filter(ret => !orderIdSet.has(ret.pedido) && getReturnBadgeInfo(ret.status).key !== "cancelada")
+    .map(ret => {
+      const sale = state.salesMap ? state.salesMap[ret.pedido] : null;
+      const val = (ret.valorPlanilha !== undefined && ret.valorPlanilha !== null && ret.valorPlanilha !== "")
+        ? Number(ret.valorPlanilha)
+        : (sale ? Number(sale.liqMkt || 0) : 0);
+      return { data: ret.pedido, desc: `${ret.sku || (sale ? sale.sku : "-")} (${ret.status || "Devolução"})`, plat: ret.plataforma || (sale ? sale.loja : "-"), valor: val };
+    });
+  const devolMesAntTotal = prevMonthReturns.reduce((a, x) => a + (Number(x.valor) || 0), 0);
+  const devolMesAntImpacto = devolMesAntTotal < 0 ? Math.abs(devolMesAntTotal) : devolMesAntTotal;
+
+  const totalDespesas = despFixa + despPontual + retFabrica + entregaLocal + prejuizoTotal + juros + m10AvulsoTotal + trafegoTotal + devolMesAntImpacto;
   const lucroLiqFinal = totalLucroMkt - totalDespesas + disputaGanha;
   const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
 
@@ -6461,12 +6505,13 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
     trafego: { label: "Tráfego Investido", valHtml: formatBRL(trafegoTotal), valRaw: trafegoTotal, clickable: true, editable: true },
     prejuizo: { label: "Prejuízo", valHtml: formatBRL(prejuizoTotal), valRaw: prejuizoTotal, clickable: true, editable: true },
     juros: { label: "Juros", valHtml: formatBRL(juros), valRaw: juros, clickable: true },
+    devol_mes_ant: { label: "Devoluções Mês Anterior", valHtml: `<span class="${devolMesAntTotal < 0 ? "num-neg" : ""}">${formatBRL(devolMesAntTotal)}</span>`, valRaw: devolMesAntTotal, clickable: true },
     cancelamento: { label: "Cancelamento", valHtml: `<span class="${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</span>`, valRaw: cancelamento, clickable: true },
     lucro_negativo: { label: "Lucro Negativo", valHtml: `<span class="${lucroNegativo < 0 ? "num-neg" : ""}">${formatBRL(lucroNegativo)}</span>`, valRaw: lucroNegativo, clickable: true },
     disputa_ganha: { label: "Disputa Ganha", valHtml: formatBRL(disputaGanha), valRaw: disputaGanha, clickable: true }
   };
 
-  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat };
+  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, prevMonthReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat };
 
   const prefs = getOverviewBlockPrefs();
   const hiddenSet = new Set(prefs.hidden);
@@ -6575,6 +6620,8 @@ function renderOverviewSpotlightPanel() {
       items = (state.m10Avulsos || []).map(x => ({ data: x.data || "-", desc: `Rastreio: ${x.rastreio || "-"}`, plat: x.canal || "M10 Avulso", valor: Number(x.total) || 0 }));
     } else if (key === "juros") {
       items = notes.filter(ctx.isNoteJuros).map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
+    } else if (key === "devol_mes_ant") {
+      items = ctx.prevMonthReturns || [];
     } else if (key === "cancelamento") {
       items = ctx.negReturns || [];
     } else if (key === "lucro_negativo") {
