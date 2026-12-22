@@ -2795,11 +2795,18 @@ function renderDetailOrdersTable(allOrders) {
         case "juros":
           return `<td title="Juros (${((rates.jurosRate || 0) * 100).toFixed(1).replace(".", ",")}% s/ Custo)">${formatBRL(jurosVal)}</td>`;
         case "lucroBrReal": {
+          const m10Lbr = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+          const epLbr = (state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]);
+          const extraFreightRow = m10Lbr
+            ? `<div class="recebido-pop-row"><span>M10 (já no Rec.):</span><strong style="color:#fb923c">-${formatBRL(m10Lbr.freteM10 || 0)}</strong></div>`
+            : epLbr
+              ? `<div class="recebido-pop-row"><span>Envio Próprio (já no Rec.):</span><strong style="color:#60a5fa">-${formatBRL(epLbr.fretePago || epLbr.valor || 0)}</strong></div>`
+              : "";
           const lbrPop = `<div class="recebido-popover${popDownClass}">
-            <div class="recebido-pop-title">Lucro Bruto Real</div>
             <div class="recebido-pop-row"><span>Lucro Bruto:</span><strong>${formatBRL(o.lucroBruto)}</strong></div>
             <div class="recebido-pop-row"><span>Imposto:</span><strong style="color:#f87171">-${formatBRL(taxVal)}</strong></div>
-            <div class="recebido-pop-row"><span>Logística:</span><strong style="color:#f87171">-${formatBRL(logVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Logística${(m10Lbr || epLbr) ? " (Ret. Fáb.)" : ""}:</span><strong style="color:#f87171">-${formatBRL(logVal)}</strong></div>
+            ${extraFreightRow}
             <div class="recebido-pop-row"><span>Juros:</span><strong style="color:#f87171">-${formatBRL(jurosVal)}</strong></div>
             <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
           </div>`;
@@ -6105,6 +6112,22 @@ function renderOverviewAbcCurve(skuList) {
 ["abc-class-filter", "abc-search"].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.type === "text" ? "input" : "change", () => renderOverviewAbcCurve());
+});
+
+// Destaque de linha ao clicar dentro da tabela de pedidos da plataforma
+document.getElementById("detail-orders-tbody")?.addEventListener("click", e => {
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  document.querySelectorAll("#detail-orders-tbody tr.row-selected").forEach(r => {
+    if (r !== tr) r.classList.remove("row-selected");
+  });
+  tr.classList.add("row-selected");
+});
+
+document.addEventListener("click", e => {
+  if (!e.target.closest("#detail-orders-tbody")) {
+    document.querySelectorAll("#detail-orders-tbody tr.row-selected").forEach(r => r.classList.remove("row-selected"));
+  }
 });
 
 // Selecao de linha na tabela Resumo Mensal (clique no valor + setas + Enter + clique fora)

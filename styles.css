@@ -885,6 +885,10 @@ body {
   font-weight: 700;
 }
 
+#detail-orders-tbody tr.row-selected td {
+  background: #e2e8f0 !important;
+}
+
 .marketplaces-table tbody td.cell-platform {
   cursor: pointer;
   transition: filter 0.15s ease;
