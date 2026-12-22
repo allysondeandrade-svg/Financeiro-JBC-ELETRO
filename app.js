@@ -1898,7 +1898,8 @@ function loadFromLocalStorage() {
 }
 
 function refreshUI() {
-  document.getElementById("orders-count").textContent = state.processedOrders.length;
+  const ordCountEl = document.getElementById("orders-count");
+  if (ordCountEl) ordCountEl.textContent = state.processedOrders.length;
   const pill = document.getElementById("data-source-pill");
 
   if (state.usingDemo) {
