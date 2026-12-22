@@ -848,6 +848,18 @@ body {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
 }
 
+.marketplaces-table tbody tr.row-selected {
+  transform: scale(1.012);
+  position: relative;
+  z-index: 3;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.marketplaces-table tbody tr.row-selected td:not(.cell-platform) {
+  background: #cbd5e1 !important;
+  font-weight: 700;
+}
+
 .marketplaces-table tbody td.cell-platform {
   cursor: pointer;
   transition: filter 0.15s ease;

@@ -504,12 +504,12 @@ function renderMarketplacesTable(summaryRows) {
   enriched.forEach(row => {
     const style = styleByName[row.name] || { bg: "#374151", color: "#ffffff" };
     const tr = document.createElement("tr");
-    tr.dataset.openPlatform = row.name;
+    tr.dataset.rowPlatform = row.name;
 
     tr.innerHTML = orderedCols
       .map(col => {
         if (col.key === "name") {
-          return `<td class="cell-platform" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
+          return `<td class="cell-platform" data-open-platform="${row.name}" style="background:${style.bg};color:${style.color}">${row.name}</td>`;
         }
         if (col.key === "margem") {
           const mClass = getMarginColorClass(row.margem);
@@ -5955,6 +5955,46 @@ function renderOverviewAbcCurve(skuList) {
 ["abc-class-filter", "abc-search"].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.type === "text" ? "input" : "change", () => renderOverviewAbcCurve());
+});
+
+// Selecao de linha na tabela Marketplaces (clique nos numeros + setas + Enter + clique fora)
+document.getElementById("marketplaces-tbody")?.addEventListener("click", e => {
+  if (e.target.closest("[data-open-platform]")) return;
+  const tr = e.target.closest("tr[data-row-platform]");
+  if (!tr) return;
+  const wasSelected = tr.classList.contains("row-selected");
+  document.querySelectorAll("#marketplaces-tbody tr.row-selected").forEach(r => r.classList.remove("row-selected"));
+  if (!wasSelected) tr.classList.add("row-selected");
+});
+
+document.addEventListener("click", e => {
+  if (!e.target.closest("#marketplaces-table")) {
+    document.querySelectorAll("#marketplaces-tbody tr.row-selected").forEach(r => r.classList.remove("row-selected"));
+  }
+});
+
+document.addEventListener("keydown", e => {
+  const dash = document.getElementById("tab-dashboard");
+  if (!dash || !dash.classList.contains("active")) return;
+  const selected = document.querySelector("#marketplaces-tbody tr.row-selected");
+  if (!selected) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const rows = Array.from(document.querySelectorAll("#marketplaces-tbody tr[data-row-platform]"));
+    const idx = rows.indexOf(selected);
+    const nextIdx = e.key === "ArrowDown" ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
+    if (rows[nextIdx]) {
+      selected.classList.remove("row-selected");
+      rows[nextIdx].classList.add("row-selected");
+      rows[nextIdx].scrollIntoView({ block: "nearest" });
+    }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const plat = selected.dataset.rowPlatform;
+    if (plat && typeof openPlatformDetail === "function") openPlatformDetail(plat);
+  } else if (e.key === "Escape") {
+    selected.classList.remove("row-selected");
+  }
 });
 
 // Clique nos cards de KPI de Devolucoes para filtrar por status
