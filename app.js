@@ -6584,9 +6584,9 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
     lucro_bruto_real: { label: "Lucro Bruto Real", valHtml: `<span class="${totalLucroBrReal < 0 ? "num-neg" : ""}">${formatBRL(totalLucroBrReal)}</span>`, valRaw: totalLucroBrReal, clickable: true },
     lucro_liq_final: { label: "Lucro Líquido Final", valHtml: `<span class="${lucroLiqFinal < 0 ? "num-neg" : ""}">${formatBRL(lucroLiqFinal)}</span>`, valRaw: lucroLiqFinal, clickable: true },
     margem_liq_final: { label: "Margem Líquida", valHtml: `<span class="margin-badge ${getMarginColorClass(margemLiqFinal)}">${formatPct(margemLiqFinal)}</span>`, valRaw: margemLiqFinal, clickable: true },
-    ticket_medio: { label: "Ticket Médio", valHtml: formatBRL(ticketMedio), valRaw: ticketMedio, clickable: false },
+    ticket_medio: { label: "Ticket Médio", valHtml: formatBRL(ticketMedio), valRaw: ticketMedio, clickable: true },
     unidades: { label: "Unidades / Prejuízos", valHtml: `${totalQtd} <span style="font-size:13px" class="${lossOrders.length > 0 ? "num-neg" : "muted"}">(${lossOrders.length} prej.)</span>`, valRaw: totalQtd, clickable: false },
-    taxa_extra: { label: "Taxa Extra Precificação", valHtml: `<span style="color:#60a5fa">${formatPct(taxaExtraPct)}</span>`, valRaw: taxaExtraPct, clickable: false },
+    taxa_extra: { label: "Taxa Extra Precificação", valHtml: `<span style="color:#60a5fa">${formatPct(taxaExtraPct)}</span>`, valRaw: taxaExtraPct, clickable: true },
     desp_fixa: { label: "Despesa Fixa", valHtml: formatBRL(despFixa), valRaw: despFixa, clickable: true },
     desp_pontual: { label: "Despesa Pontual", valHtml: formatBRL(despPontual), valRaw: despPontual, clickable: true },
     ret_fabrica: { label: "Retirada Fábrica", valHtml: formatBRL(retFabrica), valRaw: retFabrica, clickable: true },
@@ -6601,7 +6601,7 @@ function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
     disputa_ganha: { label: "Disputa Ganha", valHtml: formatBRL(disputaGanha), valRaw: disputaGanha, clickable: true }
   };
 
-  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, prevMonthReturns, disputaReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat };
+  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, prevMonthReturns, disputaReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat, totalQtd, ticketMedio, rates, extraPricingTotal, taxaExtraPct };
 
   const prefs = getOverviewBlockPrefs();
   const hiddenSet = new Set(prefs.hidden);
@@ -6810,6 +6810,56 @@ function renderOverviewSpotlightPanel() {
         </div>
       </div>
     `;
+  } else if (key === "ticket_medio") {
+    const byFam = {};
+    (ctx.summaryRows || []).forEach(r => {
+      const fam = getPlatformFamily(r.name);
+      if (!byFam[fam]) byFam[fam] = { fam, fat: 0, qtd: 0 };
+      byFam[fam].fat += Number(r.faturamento || 0);
+      byFam[fam].qtd += Number(r.qtd || 0);
+    });
+    const famRows = Object.values(byFam).filter(x => x.qtd > 0).sort((a, b) => (b.fat / b.qtd) - (a.fat / a.qtd));
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div style="padding:12px 16px;border-bottom:1px solid #1e293b;font-size:13px">
+          <strong>Fórmula:</strong> Faturamento Total (${formatBRL(ctx.totalFat)}) ÷ Unidades Vendidas (${ctx.totalQtd} un) = <strong>${formatBRL(ctx.ticketMedio)}</strong>
+        </div>
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Plataforma (Agrupado)</th><th>Faturamento</th><th>Unidades</th><th>Ticket Médio</th></tr></thead>
+            <tbody>
+              ${famRows.map(x => `<tr><td style="text-align:left;font-weight:700">${x.fam}</td><td>${formatBRL(x.fat)}</td><td>${x.qtd} un</td><td><strong>${formatBRL(x.fat / x.qtd)}</strong></td></tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (key === "taxa_extra") {
+    const r = ctx.rates || {};
+    const fatEf = Number(r.fatEfetivado || 0);
+    const pctOf = v => fatEf > 0 ? ((v / fatEf) * 100).toFixed(2).replace(".", ",") + "%" : "0,00%";
+    const rows = [
+      { nome: "Imposto", val: Number(r.imposto || 0) },
+      { nome: "Entrega Local", val: Number(r.entregaLocal || 0) },
+      { nome: "Retirada Fábrica", val: Number(r.retiradaFabrica || 0) },
+      { nome: "Juros / Antecipação / Cartão", val: Number(r.jurosTotal || 0) }
+    ];
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div style="padding:12px 16px;border-bottom:1px solid #1e293b;font-size:13px">
+          <strong>Fórmula:</strong> Total Custos Extras (${formatBRL(ctx.extraPricingTotal)}) ÷ Fat. Efetivado sem Facebook/Cancelados (${formatBRL(fatEf)}) = <strong style="color:#60a5fa">${formatPct(ctx.taxaExtraPct)}</strong>
+        </div>
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Componente</th><th>Valor (R$)</th><th>% s/ Fat. Efetivado</th></tr></thead>
+            <tbody>
+              ${rows.map(x => `<tr><td style="text-align:left;font-weight:600">${x.nome}</td><td>${formatBRL(x.val)}</td><td><strong>${pctOf(x.val)}</strong></td></tr>`).join("")}
+              <tr><td style="text-align:left;font-weight:800">TOTAL CUSTOS EXTRAS</td><td><strong>${formatBRL(ctx.extraPricingTotal)}</strong></td><td><strong style="color:#60a5fa">${formatPct(ctx.taxaExtraPct)}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
   } else if (key === "devol_mes_ant") {
     const userByP = {};
     (state.platforms || []).forEach(p => { userByP[p.name] = p.user || "-"; });
@@ -6846,7 +6896,57 @@ function renderOverviewSpotlightPanel() {
       items = (state.m10Avulsos || []).map(x => ({ data: x.data || "-", desc: `Rastreio: ${x.rastreio || "-"}`, plat: x.canal || "M10 Avulso", valor: Number(x.total) || 0 }));
     } else if (key === "juros") {
       items = notes.filter(ctx.isNoteJuros).map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
-    } else if (key === "devol_mes_ant") {
+    } else if (key === "ticket_medio") {
+    const byFam = {};
+    (ctx.summaryRows || []).forEach(r => {
+      const fam = getPlatformFamily(r.name);
+      if (!byFam[fam]) byFam[fam] = { fam, fat: 0, qtd: 0 };
+      byFam[fam].fat += Number(r.faturamento || 0);
+      byFam[fam].qtd += Number(r.qtd || 0);
+    });
+    const famRows = Object.values(byFam).filter(x => x.qtd > 0).sort((a, b) => (b.fat / b.qtd) - (a.fat / a.qtd));
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div style="padding:12px 16px;border-bottom:1px solid #1e293b;font-size:13px">
+          <strong>Fórmula:</strong> Faturamento Total (${formatBRL(ctx.totalFat)}) ÷ Unidades Vendidas (${ctx.totalQtd} un) = <strong>${formatBRL(ctx.ticketMedio)}</strong>
+        </div>
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Plataforma (Agrupado)</th><th>Faturamento</th><th>Unidades</th><th>Ticket Médio</th></tr></thead>
+            <tbody>
+              ${famRows.map(x => `<tr><td style="text-align:left;font-weight:700">${x.fam}</td><td>${formatBRL(x.fat)}</td><td>${x.qtd} un</td><td><strong>${formatBRL(x.fat / x.qtd)}</strong></td></tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (key === "taxa_extra") {
+    const r = ctx.rates || {};
+    const fatEf = Number(r.fatEfetivado || 0);
+    const pctOf = v => fatEf > 0 ? ((v / fatEf) * 100).toFixed(2).replace(".", ",") + "%" : "0,00%";
+    const rows = [
+      { nome: "Imposto", val: Number(r.imposto || 0) },
+      { nome: "Entrega Local", val: Number(r.entregaLocal || 0) },
+      { nome: "Retirada Fábrica", val: Number(r.retiradaFabrica || 0) },
+      { nome: "Juros / Antecipação / Cartão", val: Number(r.jurosTotal || 0) }
+    ];
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px;height:310px;display:flex;flex-direction:column">
+        <div style="padding:12px 16px;border-bottom:1px solid #1e293b;font-size:13px">
+          <strong>Fórmula:</strong> Total Custos Extras (${formatBRL(ctx.extraPricingTotal)}) ÷ Fat. Efetivado sem Facebook/Cancelados (${formatBRL(fatEf)}) = <strong style="color:#60a5fa">${formatPct(ctx.taxaExtraPct)}</strong>
+        </div>
+        <div class="table-scroll" style="flex:1;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Componente</th><th>Valor (R$)</th><th>% s/ Fat. Efetivado</th></tr></thead>
+            <tbody>
+              ${rows.map(x => `<tr><td style="text-align:left;font-weight:600">${x.nome}</td><td>${formatBRL(x.val)}</td><td><strong>${pctOf(x.val)}</strong></td></tr>`).join("")}
+              <tr><td style="text-align:left;font-weight:800">TOTAL CUSTOS EXTRAS</td><td><strong>${formatBRL(ctx.extraPricingTotal)}</strong></td><td><strong style="color:#60a5fa">${formatPct(ctx.taxaExtraPct)}</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (key === "devol_mes_ant") {
       items = ctx.prevMonthReturns || [];
     } else if (key === "cancelamento") {
       items = ctx.negReturns || [];
