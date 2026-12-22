@@ -61,23 +61,26 @@
   <main class="container">
     <!-- ABA 1: TELA INICIAL MARKETPLACES -->
     <section id="tab-dashboard" class="tab-panel active">
-      <div class="toolbar" style="justify-content:flex-end">
-        <div class="toolbar-actions">
-          <button id="btn-jump-missing-sku" class="btn btn-warn" type="button" hidden>⚠ <span id="missing-sku-count">0</span> sem SKU</button>
-          <div class="col-picker-wrap">
-            <button type="button" class="btn btn-secondary" id="btn-home-columns">⚙ Colunas</button>
-            <div class="col-picker-menu" id="home-col-menu" hidden></div>
-          </div>
-          <button id="btn-sync-orders-sheet" class="btn btn-primary" title="Carregar pedidos direto da planilha JBC_ELETRO_2027">Sincronizar Planilha</button>
-        </div>
-      </div>
-
-      <div class="table-card">
-        <div class="table-scroll">
+      <div class="table-card" style="overflow:visible">
+        <div class="table-scroll" style="overflow-y:visible">
           <table class="marketplaces-table" id="marketplaces-table">
             <thead>
               <tr class="title-row">
-                <th colspan="12" id="marketplaces-title-th">MARKETPLACES</th>
+                <th colspan="12" id="marketplaces-title-th">
+                  <div class="marketplaces-title-bar">
+                    <div class="marketplaces-title-left">
+                      <button id="btn-jump-missing-sku" class="btn btn-warn btn-sm" type="button" hidden>⚠ <span id="missing-sku-count">0</span> sem SKU</button>
+                    </div>
+                    <span class="marketplaces-title-text">MARKETPLACES</span>
+                    <div class="marketplaces-title-actions">
+                      <div class="col-picker-wrap">
+                        <button type="button" class="title-icon-btn" id="btn-home-columns" title="Configurar colunas" aria-label="Configurar colunas">⚙</button>
+                        <div class="col-picker-menu" id="home-col-menu" hidden></div>
+                      </div>
+                      <button id="btn-sync-orders-sheet" class="title-icon-btn" type="button" title="Sincronizar Planilha (JBC_ELETRO_2027)" aria-label="Sincronizar Planilha">↻</button>
+                    </div>
+                  </div>
+                </th>
               </tr>
               <tr class="header-row" id="marketplaces-thead-row">
                 <!-- Preenchido dinamicamente via app.js (arrastavel e ordenavel) -->
