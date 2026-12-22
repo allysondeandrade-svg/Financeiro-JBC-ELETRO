@@ -163,11 +163,6 @@
         <div id="overview-users-table" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px"></div>
       </div>
 
-      <!-- Disputas -->
-      <div class="exec-card" style="margin-bottom:16px">
-        <table class="exec-table" id="table-disputas"></table>
-      </div>
-
       <!-- Desempenho por Usuario Responsavel -->
       <div style="display:none"></div>
 
@@ -791,12 +786,16 @@
             </thead>
             <tbody id="returns-tbody">
               <tr>
-                <td colspan="9" class="empty-cell">Nenhuma planilha de devolução importada ainda. Suba na aba "Importar
-                  Planilhas" (card 4. Devolução).</td>
+                <td colspan="10" class="empty-cell">Nenhuma planilha de devolução importada ainda.</td>
               </tr>
             </tbody>
           </table>
         </div>
+      </div>
+
+      <!-- Resumo por Motivo / Disputas (populado dinamicamente das Devolucoes) -->
+      <div class="exec-card" style="margin-top:16px">
+        <table class="exec-table" id="table-disputas"></table>
       </div>
     </section>
 
@@ -924,7 +923,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222z9"></script>
+  <script src="app.js?v=20261222z10"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });
