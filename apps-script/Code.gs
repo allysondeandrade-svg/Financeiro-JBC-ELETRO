@@ -1064,7 +1064,7 @@ const RETURNS_SHEET_NAME = "D";
 
 function getOrCreateReturnsSheet_(ss) {
   var sheet = ss.getSheetByName(RETURNS_SHEET_NAME);
-  var headers = ["Mês", "Pedido", "Plataforma", "SKU", "Status", "Solução", "Motivo", "Valor Planilha"];
+  var headers = ["Mês", "Pedido", "Plataforma", "SKU", "Status", "Solução", "Motivo", "Valor Planilha", "Check"];
   if (!sheet) {
     sheet = ss.insertSheet(RETURNS_SHEET_NAME);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
@@ -1072,6 +1072,8 @@ function getOrCreateReturnsSheet_(ss) {
   } else if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
     sheet.setFrozenRows(1);
+  } else if (String(sheet.getRange(1, 9).getValue() || "").trim() !== "Check") {
+    sheet.getRange(1, 9).setValue("Check").setFontWeight("bold");
   }
   return sheet;
 }
@@ -1079,12 +1081,14 @@ function getOrCreateReturnsSheet_(ss) {
 function getReturnsList_(ss) {
   var sheet = getOrCreateReturnsSheet_(ss);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  var vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 8).getValues();
+  var vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 9).getValues();
   var list = [];
   for (var i = 0; i < vals.length; i++) {
     var r = vals[i];
     var ped = String(r[1] || "").trim();
     if (!ped) continue;
+    var chkRaw = r[8];
+    var isChecked = chkRaw === true || String(chkRaw || "").trim().toUpperCase() === "TRUE" || String(chkRaw || "").trim().toUpperCase() === "OK";
     list.push({
       mes: String(r[0] || "").trim(),
       pedido: ped,
@@ -1093,7 +1097,8 @@ function getReturnsList_(ss) {
       status: String(r[4] || "").trim(),
       solucao: String(r[5] || "").trim(),
       motivo: String(r[6] || "").trim(),
-      valorPlanilha: parseNum_(r[7])
+      valorPlanilha: parseNum_(r[7]),
+      checked: isChecked
     });
   }
   return list;
@@ -1108,7 +1113,7 @@ function saveReturnsToSheet_(payload) {
     const items = Array.isArray(payload.returns) ? payload.returns : [];
     const lastRow = sheet.getLastRow();
     if (lastRow >= 2) {
-      sheet.getRange(2, 1, lastRow - 1, 8).clearContent();
+      sheet.getRange(2, 1, lastRow - 1, 9).clearContent();
     }
     if (items.length > 0) {
       const rows = items.map(function (it) {
@@ -1120,10 +1125,11 @@ function saveReturnsToSheet_(payload) {
           String(it.status || ""),
           String(it.solucao || ""),
           String(it.motivo || ""),
-          Number(it.valorPlanilha) || 0
+          Number(it.valorPlanilha) || 0,
+          Boolean(it.checked)
         ];
       });
-      sheet.getRange(2, 1, rows.length, 8).setValues(rows);
+      sheet.getRange(2, 1, rows.length, 9).setValues(rows);
     }
     SpreadsheetApp.flush();
     return { ok: true, saved: items.length };

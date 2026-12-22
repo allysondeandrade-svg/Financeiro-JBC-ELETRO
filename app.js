@@ -2846,7 +2846,7 @@ function renderDetailOrdersTable(allOrders) {
             ? `<span class="m10-badge" title="M10 Entregas (${m10Info.rastreio || ""}) | Recebido original: ${formatBRL(m10Info.originalRecebido || 0)} | Frete M10: -${formatBRL(m10Info.freteM10 || 0)}">M10</span>`
             : "";
           const missingFreightBadge = (isDirectOrFlex(o) && !epNote && !epApplied && !m10Info)
-            ? `<span class="truck-badge-red" title="Entrega Direta / Flex sem custo de frete associado (M10 ou Envio Próprio)">🚚</span>`
+            ? `<span class="truck-badge-missing" title="Entrega Direta / Flex sem custo de frete associado (M10 ou Envio Próprio)"><span class="truck-missing-bg">🚚</span><svg class="truck-missing-warn" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 2 L19 18 H1 Z" fill="#facc15" stroke="#b45309" stroke-width="1.2"/><text x="10" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#0f172a">?</text></svg></span>`
             : "";
           return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${missingFreightBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
@@ -4028,12 +4028,38 @@ function getReturnBadgeInfo(status) {
 function renderReturnBadgeHtml(ret) {
   if (!ret) return "";
   const info = getReturnBadgeInfo(ret.status);
+  // Solicitacao cancelada pelo comprador nao leva icone
+  if (info.key === "cancelada") return "";
+  const isChecked = Boolean(ret.checked);
   const tip = [
     `Status: ${ret.status || info.label}`,
+    isChecked ? "Conferido ✓ (clique para desmarcar)" : "Clique para marcar como conferido",
     ret.motivo ? `Motivo: ${ret.motivo}` : "",
     ret.solucao ? `Solução: ${ret.solucao}` : ""
   ].filter(Boolean).join(" | ").replace(/"/g, "&quot;");
-  return `<span class="return-badge ${info.cls}" title="${tip}">${info.icon}</span>`;
+
+  let svg = "";
+  if (info.key === "aprovada") {
+    const fill = isChecked ? "#16a34a" : "#eab308";
+    const textFill = isChecked ? "#ffffff" : "#0f172a";
+    svg = `<svg viewBox="0 0 22 20" width="18" height="17" aria-hidden="true"><path d="M11 1.5 L20.5 18.5 H1.5 Z" fill="${fill}" stroke="${isChecked ? "#15803d" : "#a16207"}" stroke-width="1.2" stroke-linejoin="round"/><text x="11" y="16.2" text-anchor="middle" font-size="11.5" font-weight="900" fill="${textFill}">!</text></svg>`;
+  } else if (info.key === "em_devolucao") {
+    const fill = isChecked ? "#16a34a" : "#d97706";
+    svg = `<svg viewBox="0 0 22 20" width="19" height="17" aria-hidden="true"><rect x="2" y="4" width="13" height="12" rx="2" fill="${fill}"/><path d="M2 8 H15 M8.5 4 V8" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/><path d="M20 10 H12 M15 7 L12 10 L15 13" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  } else if (info.key === "disputa") {
+    const fill = isChecked ? "#16a34a" : "#64748b";
+    svg = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 1.8 L14.4 3.4 L17.3 3.1 L18.6 5.7 L21.2 7 L20.9 9.9 L22.5 12.3 L20.9 14.7 L21.2 17.6 L18.6 18.9 L17.3 21.5 L14.4 21.2 L12 22.8 L9.6 21.2 L6.7 21.5 L5.4 18.9 L2.8 17.6 L3.1 14.7 L1.5 12.3 L3.1 9.9 L2.8 7 L5.4 5.7 L6.7 3.1 L9.6 3.4 Z" fill="${fill}"/><path d="M8.2 12.4 L10.8 15 L16 9.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  return `<button type="button" class="return-badge-svg-btn" data-toggle-return-check="${ret.pedido || ""}" title="${tip}">${svg}</button>`;
+}
+
+function toggleReturnChecked(pedido) {
+  if (!pedido || !state.returnsMap || !state.returnsMap[pedido]) return;
+  state.returnsMap[pedido].checked = !state.returnsMap[pedido].checked;
+  saveToLocalStorage();
+  syncReturnsToGoogleSheet();
+  renderReturnsPage();
+  if (state.activePlatform) renderPlatformDetail();
 }
 
 const ML_REASON_TRANSLATIONS = {
@@ -4415,10 +4441,42 @@ function renderReturnsPage() {
       <td style="text-align:left">${r.motivo || "-"}</td>
       <td class="${r.valorFinal < 0 ? "num-neg" : ""}">${formatBRL(r.valorFinal)}</td>
       <td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>
+      <td style="text-align:center"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a" title="Marcar devolução como conferida" /></td>
     </tr>
   `;
   }).join("");
+
+  // Barra de progresso de devolucoes conferidas
+  const progWrap = document.getElementById("returns-progress-bar-wrap");
+  if (progWrap) {
+    const checkable = enriched.filter(x => getReturnBadgeInfo(x.status).key !== "cancelada");
+    const totalCheck = checkable.length;
+    const doneCheck = checkable.filter(x => x.checked).length;
+    const pct = totalCheck > 0 ? Math.round((doneCheck / totalCheck) * 100) : 0;
+    progWrap.innerHTML = totalCheck > 0 ? `
+      <div style="display:flex;align-items:center;gap:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px" class="returns-progress-card">
+        <span style="font-size:13px;font-weight:700;white-space:nowrap">Progresso de Conferência: <strong style="color:#16a34a">${doneCheck} / ${totalCheck}</strong> (${pct}%)</span>
+        <div style="flex:1;height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden">
+          <div style="width:${pct}%;height:100%;background:#16a34a;transition:width 0.25s ease"></div>
+        </div>
+      </div>
+    ` : "";
+  }
 }
+
+document.addEventListener("click", e => {
+  const retBtn = e.target.closest("[data-toggle-return-check]");
+  if (retBtn) {
+    e.stopPropagation();
+    toggleReturnChecked(retBtn.dataset.toggleReturnCheck);
+  }
+});
+
+document.getElementById("returns-tbody")?.addEventListener("change", e => {
+  const cb = e.target.closest("input[data-return-check-box]");
+  if (!cb) return;
+  toggleReturnChecked(cb.dataset.returnCheckBox);
+});
 
 ["search-returns", "filter-return-platform", "filter-return-status", "filter-return-presence"].forEach(id => {
   const el = document.getElementById(id);

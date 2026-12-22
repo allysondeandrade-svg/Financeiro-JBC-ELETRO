@@ -2127,3 +2127,62 @@ html.dark-mode .margin-orange { color: #fb923c !important; }
 html.dark-mode .margin-yellow { color: #facc15 !important; }
 html.dark-mode .margin-green { color: #4ade80 !important; }
 html.dark-mode .margin-blue { color: #60a5fa !important; }
+
+
+/* =========================================================
+   NOVOS SELOS DE DEVOLUCAO (CLICAVEIS) E FRETE
+   ========================================================= */
+.return-badge-svg-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  transition: transform 0.15s ease;
+}
+
+.return-badge-svg-btn:hover {
+  transform: scale(1.18);
+}
+
+/* Envio Proprio: caminhao verde */
+.truck-badge {
+  background: #16a34a !important;
+  color: #ffffff !important;
+}
+
+/* Sem frete (Entrega Direta/Flex): caminhao fundo cinza + triangulo amarelo com ? */
+.truck-badge-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+  margin-left: 3px;
+}
+
+.truck-missing-bg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #64748b;
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 1px 4px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.truck-missing-warn {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+html.dark-mode .returns-progress-card {
+  background: #111827 !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
