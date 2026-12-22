@@ -2393,17 +2393,15 @@ function openPlatformDetail(platformName) {
   state.detailSortDir = null;
   document.getElementById("detail-filter-search").value = "";
   document.getElementById("detail-filter-delivery").value = "";
-  document.getElementById("detail-filter-loss").checked = false;
-  document.getElementById("detail-filter-dup").checked = false;
-  document.getElementById("detail-filter-missing-sku").checked = false;
-  const platSkuChk = document.getElementById("detail-filter-platform-sku");
-  if (platSkuChk) platSkuChk.checked = false;
-  const retChk = document.getElementById("detail-filter-return");
-  if (retChk) retChk.checked = false;
-  const noM10Chk = document.getElementById("detail-filter-no-m10");
-  if (noM10Chk) noM10Chk.checked = false;
-  const epChk = document.getElementById("detail-filter-envio-proprio");
-  if (epChk) epChk.checked = false;
+  const statusSel = document.getElementById("detail-filter-status");
+  if (statusSel) statusSel.value = "";
+
+  // Mostra Shopee Acelera apenas para Shopee, e M10 apenas para Shopee e Mercado Livre
+  const platLower = String(platformName || "").toLowerCase();
+  const acelWrap = document.getElementById("btn-detail-acelera-wrap");
+  if (acelWrap) acelWrap.style.display = platLower.includes("shopee") ? "" : "none";
+  const m10Wrap = document.getElementById("btn-detail-m10-wrap");
+  if (m10Wrap) m10Wrap.style.display = (platLower.includes("shopee") || platLower.includes("mercado livre")) ? "" : "none";
 
   // Mostra a secao de detalhes sem destacar nenhuma aba fixa
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -2453,11 +2451,11 @@ function renderPlatformDetail() {
   const lossCard = document.getElementById("kpi-card-loss");
   if (lossCard) {
     lossCard.addEventListener("click", () => {
-      const chk = document.getElementById("detail-filter-loss");
-      if (chk) {
-        chk.checked = !chk.checked;
-        chk.dispatchEvent(new Event("change"));
-        const tbl = document.getElementById("detail-orders-table") || chk;
+      const sel = document.getElementById("detail-filter-status");
+      if (sel) {
+        sel.value = sel.value === "loss" ? "" : "loss";
+        sel.dispatchEvent(new Event("change"));
+        const tbl = document.querySelector(".detail-orders-table") || sel;
         tbl.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
@@ -2610,13 +2608,14 @@ function renderDetailOrdersTable(allOrders) {
 
   const search = document.getElementById("detail-filter-search").value.trim().toLowerCase();
   const delivery = document.getElementById("detail-filter-delivery").value;
-  const onlyLoss = document.getElementById("detail-filter-loss").checked;
-  const onlyDup = document.getElementById("detail-filter-dup").checked;
-  const onlyMissingSku = document.getElementById("detail-filter-missing-sku").checked;
-  const onlyPlatformSku = document.getElementById("detail-filter-platform-sku")?.checked || false;
-  const onlyReturn = document.getElementById("detail-filter-return")?.checked || false;
-  const onlyNoM10 = document.getElementById("detail-filter-no-m10")?.checked || false;
-  const onlyEnvioProprio = document.getElementById("detail-filter-envio-proprio")?.checked || false;
+  const statusFilter = document.getElementById("detail-filter-status")?.value || "";
+  const onlyLoss = statusFilter === "loss";
+  const onlyDup = statusFilter === "dup";
+  const onlyMissingSku = statusFilter === "missing_sku";
+  const onlyPlatformSku = statusFilter === "platform_sku";
+  const onlyReturn = statusFilter === "return";
+  const onlyNoM10 = statusFilter === "no_m10";
+  const onlyEnvioProprio = statusFilter === "envio_proprio";
 
   const isPlatformSku = o => {
     const p = String(o.produto || "").trim();
@@ -2917,11 +2916,22 @@ document.getElementById("btn-detail-reset-cols").addEventListener("click", () =>
 });
 
 // Filtros da pagina de detalhes
-["detail-filter-search", "detail-filter-delivery", "detail-filter-loss", "detail-filter-dup", "detail-filter-missing-sku", "detail-filter-platform-sku", "detail-filter-return", "detail-filter-no-m10", "detail-filter-envio-proprio"].forEach(id => {
+["detail-filter-search", "detail-filter-delivery", "detail-filter-status"].forEach(id => {
   const el = document.getElementById(id);
+  if (!el) return;
   el.addEventListener(el.type === "text" ? "input" : "change", () => {
     renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
   });
+});
+
+document.getElementById("btn-detail-clear-filters")?.addEventListener("click", () => {
+  const s = document.getElementById("detail-filter-search");
+  const d = document.getElementById("detail-filter-delivery");
+  const st = document.getElementById("detail-filter-status");
+  if (s) s.value = "";
+  if (d) d.value = "";
+  if (st) st.value = "";
+  renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
 });
 
 // Edicao inline -> recalcula regras e salva direto na planilha Google com barra de carregamento
@@ -3023,7 +3033,7 @@ function queueOrderSaveToSheet(order, changes) {
 }
 
 // Exportar apenas a plataforma aberta
-document.getElementById("btn-detail-export").addEventListener("click", () => {
+document.getElementById("btn-detail-export")?.addEventListener("click", () => {
   const list = getOrdersForPlatform(state.activePlatform);
   if (!list.length) return;
   const data = list.map(o => ({

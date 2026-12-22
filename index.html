@@ -530,33 +530,20 @@
           <span id="detail-platform-user" class="muted"></span>
         </div>
         <div class="toolbar-actions">
-          <div class="col-picker-wrap">
-            <button id="btn-detail-columns" class="btn btn-secondary" type="button">Colunas ▾</button>
-            <div id="detail-col-menu" class="col-picker-menu" hidden>
-              <div class="col-picker-title">Exibir / Ocultar Colunas</div>
-              <div id="detail-col-checkboxes" class="col-picker-list"></div>
-              <div style="display:flex;gap:6px;margin-top:8px">
-                <button id="btn-detail-select-all-cols" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar Todas</button>
-                <button id="btn-detail-save-cols" class="btn btn-primary btn-sm" type="button" style="flex:1">Salvar Filtro</button>
-              </div>
-              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:6px">Restaurar Padrão</button>
-            </div>
-          </div>
           <label class="btn btn-primary" style="cursor:pointer;margin:0">
             <input type="file" id="file-detail-import" accept=".xlsx,.xls,.csv" multiple hidden />
             Importar Planilha
           </label>
-          <label class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar Informativo Shopee Acelera para atualizar o Recebido real">
+          <label id="btn-detail-acelera-wrap" class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar Informativo Shopee Acelera para atualizar o Recebido real">
             <input type="file" id="file-detail-acelera" accept=".xlsx,.xls,.csv" multiple hidden />
             Shopee Acelera
           </label>
-          <label class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar CSV da M10 Entregas para descontar o frete de Entrega Direta">
+          <label id="btn-detail-m10-wrap" class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar CSV da M10 Entregas para descontar o frete de Entrega Direta">
             <input type="file" id="file-detail-m10" accept=".xlsx,.xls,.csv" multiple hidden />
             M10 Entregas
           </label>
           <button id="btn-detail-clear-platform" class="btn btn-danger-outline" type="button">Zerar Plataforma na Planilha</button>
           <button id="btn-detail-sync" class="btn btn-secondary" type="button">Recarregar da Planilha</button>
-          <button id="btn-detail-export" class="btn btn-primary" type="button">Exportar Plataforma (.xlsx)</button>
         </div>
       </div>
 
@@ -582,41 +569,35 @@
 
       <!-- Filtros da Plataforma -->
       <div class="toolbar" style="margin-top:16px">
-        <div class="filters">
+        <div class="filters" style="flex-wrap:wrap;align-items:center">
           <input type="text" id="detail-filter-search" class="input" placeholder="Buscar pedido, SKU ou situação..." />
           <select id="detail-filter-delivery" class="input">
             <option value="">Todos os tipos de entrega</option>
           </select>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-loss" />
-            Somente com prejuízo
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-dup" />
-            Somente duplicados (<span class="return-badge return-badge-red" style="width:15px;height:15px;font-size:10px">❐</span>)
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-missing-sku" />
-            Somente SKU não encontrado
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-platform-sku" />
-            Somente SKU da plataforma (<span class="sku-platform-badge" style="width:14px;height:14px;font-size:10px">!</span>)
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-return" />
-            Somente com devolução
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-no-m10" />
-            Somente sem M10 (<span class="m10-missing-badge" style="width:15px;height:15px;font-size:10px;display:inline-flex;align-items:center;justify-content:center">🚚</span>)
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="detail-filter-envio-proprio" />
-            Somente Envio Próprio (<span class="ep-truck-badge" style="width:15px;height:15px;font-size:10px;display:inline-flex;align-items:center;justify-content:center">🚚</span>)
-          </label>
+          <select id="detail-filter-status" class="input">
+            <option value="">Todos os pedidos</option>
+            <option value="loss">Somente com prejuízo</option>
+            <option value="dup">Somente duplicados (❐)</option>
+            <option value="missing_sku">Somente SKU não encontrado</option>
+            <option value="platform_sku">Somente SKU da plataforma (!)</option>
+            <option value="return">Somente com devolução</option>
+            <option value="no_m10">Somente sem M10 (🚚)</option>
+            <option value="envio_proprio">Somente Envio Próprio (🚚)</option>
+          </select>
+          <button id="btn-detail-clear-filters" class="btn btn-secondary" type="button">Zerar Filtros</button>
+          <div class="col-picker-wrap">
+            <button id="btn-detail-columns" class="btn btn-secondary" type="button">⚙ Colunas ▾</button>
+            <div id="detail-col-menu" class="col-picker-menu" hidden>
+              <div class="col-picker-title">Exibir / Ocultar Colunas</div>
+              <div id="detail-col-checkboxes" class="col-picker-list"></div>
+              <div style="display:flex;gap:6px;margin-top:8px">
+                <button id="btn-detail-select-all-cols" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar Todas</button>
+                <button id="btn-detail-save-cols" class="btn btn-primary btn-sm" type="button" style="flex:1">Salvar Filtro</button>
+              </div>
+              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:6px">Restaurar Padrão</button>
+            </div>
+          </div>
         </div>
-        <span class="muted">Clique em qualquer campo editável para alterar — salva direto na planilha Google.</span>
       </div>
 
       <!-- Tabela de Pedidos da Plataforma (Editavel + Ordenavel + Colunas Arrastaveis) -->
@@ -874,6 +855,6 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222h"></script>
+  <script src="app.js?v=20261222i"></script>
 </body>
 </html>
