@@ -574,16 +574,25 @@
           <select id="detail-filter-delivery" class="input">
             <option value="">Todos os tipos de entrega</option>
           </select>
-          <select id="detail-filter-status" class="input">
-            <option value="">Todos os pedidos</option>
-            <option value="loss">Somente com prejuízo</option>
-            <option value="dup">Somente duplicados (❐)</option>
-            <option value="missing_sku">Somente SKU não encontrado</option>
-            <option value="platform_sku">Somente SKU da plataforma (!)</option>
-            <option value="return">Somente com devolução</option>
-            <option value="no_m10">Somente sem M10 (🚚)</option>
-            <option value="envio_proprio">Somente Envio Próprio (🚚)</option>
-          </select>
+          <div class="col-picker-wrap" id="detail-status-picker-wrap">
+            <button id="btn-detail-status-filter" class="btn btn-secondary" type="button">Situações (Todas) ▾</button>
+            <div id="detail-status-menu" class="col-picker-menu" style="left:0;right:auto;width:235px" hidden>
+              <div class="col-picker-title">Filtrar por Situação</div>
+              <div class="col-picker-list" id="detail-status-checkboxes">
+                <label><input type="checkbox" data-status-opt="loss" /> <span>Com prejuízo</span></label>
+                <label><input type="checkbox" data-status-opt="dup" /> <span>Duplicados (❐)</span></label>
+                <label><input type="checkbox" data-status-opt="missing_sku" /> <span>SKU não encontrado</span></label>
+                <label><input type="checkbox" data-status-opt="platform_sku" /> <span>SKU da plataforma (!)</span></label>
+                <label><input type="checkbox" data-status-opt="return" /> <span>Com devolução</span></label>
+                <label><input type="checkbox" data-status-opt="no_m10" /> <span>Sem M10 (🚚)</span></label>
+                <label><input type="checkbox" data-status-opt="envio_proprio" /> <span>Envio Próprio (🚚)</span></label>
+              </div>
+              <div style="display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0">
+                <button id="btn-detail-status-all" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar Todos</button>
+                <button id="btn-detail-status-clear" class="btn btn-secondary btn-sm" type="button" style="flex:1">Limpar Seleção</button>
+              </div>
+            </div>
+          </div>
           <button id="btn-detail-clear-filters" class="btn btn-secondary" type="button">Zerar Filtros</button>
           <div class="col-picker-wrap">
             <button id="btn-detail-columns" class="btn btn-secondary" type="button">⚙ Colunas ▾</button>
@@ -847,7 +856,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222s"></script>
+  <script src="app.js?v=20261222t"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
