@@ -6107,6 +6107,46 @@ function renderOverviewAbcCurve(skuList) {
   if (el) el.addEventListener(el.type === "text" ? "input" : "change", () => renderOverviewAbcCurve());
 });
 
+// Selecao de linha na tabela Resumo Mensal (clique no valor + setas + Enter + clique fora)
+document.getElementById("table-resumo-mensal")?.addEventListener("click", e => {
+  if (e.target.closest("[data-expense-detail]")) return;
+  const tr = e.target.closest("tbody tr:not(.exec-subhead):not(.exec-highlight)");
+  if (!tr) return;
+  const wasSelected = tr.classList.contains("row-selected");
+  document.querySelectorAll("#table-resumo-mensal tbody tr.row-selected").forEach(r => r.classList.remove("row-selected"));
+  if (!wasSelected) tr.classList.add("row-selected");
+});
+
+document.addEventListener("click", e => {
+  if (!e.target.closest("#table-resumo-mensal")) {
+    document.querySelectorAll("#table-resumo-mensal tbody tr.row-selected").forEach(r => r.classList.remove("row-selected"));
+  }
+});
+
+document.addEventListener("keydown", e => {
+  const ov = document.getElementById("tab-overview");
+  if (!ov || !ov.classList.contains("active")) return;
+  const selected = document.querySelector("#table-resumo-mensal tbody tr.row-selected");
+  if (!selected) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const rows = Array.from(document.querySelectorAll("#table-resumo-mensal tbody tr:not(.exec-subhead):not(.exec-highlight)"));
+    const idx = rows.indexOf(selected);
+    const nextIdx = e.key === "ArrowDown" ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
+    if (rows[nextIdx]) {
+      selected.classList.remove("row-selected");
+      rows[nextIdx].classList.add("row-selected");
+      rows[nextIdx].scrollIntoView({ block: "nearest" });
+    }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const btn = selected.querySelector("[data-expense-detail]");
+    if (btn) btn.click();
+  } else if (e.key === "Escape") {
+    selected.classList.remove("row-selected");
+  }
+});
+
 // Selecao de linha na tabela Marketplaces (clique nos numeros + setas + Enter + clique fora)
 document.getElementById("marketplaces-tbody")?.addEventListener("click", e => {
   if (e.target.closest("[data-open-platform]")) return;

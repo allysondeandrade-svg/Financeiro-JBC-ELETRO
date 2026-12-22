@@ -860,6 +860,31 @@ body {
   font-weight: 700;
 }
 
+/* Destaque de linha no Resumo Mensal (mesma logica de Marketplaces) */
+#table-resumo-mensal tbody tr:not(.exec-subhead):not(.exec-highlight) {
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+#table-resumo-mensal tbody tr:not(.exec-subhead):not(.exec-highlight):hover {
+  transform: scaleY(1.05);
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
+#table-resumo-mensal tbody tr.row-selected {
+  transform: scaleY(1.05);
+  position: relative;
+  z-index: 3;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+#table-resumo-mensal tbody tr.row-selected td {
+  background: #cbd5e1 !important;
+  font-weight: 700;
+}
+
 .marketplaces-table tbody td.cell-platform {
   cursor: pointer;
   transition: filter 0.15s ease;
