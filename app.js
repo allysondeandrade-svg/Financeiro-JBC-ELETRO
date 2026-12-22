@@ -5974,6 +5974,18 @@ document.addEventListener("click", e => {
 });
 
 document.addEventListener("keydown", e => {
+  // Dentro da plataforma: Esc, Backspace ou Seta Esquerda volta para Marketplaces (exceto digitando em campos)
+  const detailTab = document.getElementById("tab-platform-detail");
+  if (detailTab && detailTab.classList.contains("active")) {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    const isTyping = tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable);
+    if (e.key === "Escape" || (!isTyping && (e.key === "Backspace" || e.key === "ArrowLeft"))) {
+      e.preventDefault();
+      document.getElementById("btn-back-marketplaces")?.click();
+      return;
+    }
+  }
+
   const dash = document.getElementById("tab-dashboard");
   if (!dash || !dash.classList.contains("active")) return;
   const selected = document.querySelector("#marketplaces-tbody tr.row-selected");
