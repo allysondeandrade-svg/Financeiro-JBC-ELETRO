@@ -59,7 +59,6 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "produto", label: "Produto (SKU)" },
   { key: "preco", label: "Preço" },
   { key: "taxaVal", label: "Taxa R$" },
-  { key: "taxaPct", label: "Taxa %" },
   { key: "recebido", label: "Recebido" },
   { key: "lucroBruto", label: "Lucro Bruto" },
   { key: "imposto", label: "Imposto" },
@@ -116,6 +115,9 @@ const state = {
   noteData: { notes: [], envioProprioMap: {} },
   envioProprioApplied: {}, // { [pedido]: { originalRecebido, fretePago } }
   platformSkuHints: {}, // { cod_pedido: sku_da_plataforma }
+  userEditedFields: (() => {
+    try { return JSON.parse(localStorage.getItem("jbc_user_edited_fields_v1") || "{}"); } catch { return {}; }
+  })(),
   qtySuggestionDismissed: (() => {
     try { return JSON.parse(localStorage.getItem("jbc_qty_dismissed_v1") || "{}"); } catch { return {}; }
   })(),
@@ -2674,6 +2676,9 @@ function renderDetailOrdersTable(allOrders) {
           return `<td style="text-align:center"><span class="dup-x">${o.duplicado || ""}</span></td>`;
         case "unid": {
           const sug = getQuantitySuggestion(o, basePriceBySku);
+          const isUserQty = !!(state.userEditedFields && state.userEditedFields[o.pedido] && state.userEditedFields[o.pedido].unid);
+          const upQtyVal = Number((state.upsellerQtyMap && state.upsellerQtyMap[o.pedido]) || 0);
+          const qtySource = isUserQty ? "Usuário" : (Number(o.unid) > 1 && upQtyVal > 1 ? "UpSeller" : "Padrão");
           let qtyBadge = "";
           if (sug) {
             qtyBadge = `<span class="qty-badge-wrap">
@@ -2688,13 +2693,17 @@ function renderDetailOrdersTable(allOrders) {
               </div>
             </span>`;
           }
-          return `<td><div class="qty-cell-wrap"><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" />${qtyBadge}</div></td>`;
+          return `<td title="Fonte: ${qtySource}"><div class="qty-cell-wrap"><input class="inline-edit small-input" type="number" min="1" step="1" data-field="unid" value="${o.unid}" title="Fonte: ${qtySource}" />${qtyBadge}</div></td>`;
         }
         case "produto": {
           const hintSku = state.platformSkuHints[o.pedido] || "";
           const isEmpty = !o.produto || o.produto === "(SKU não encontrado)";
           const displaySku = isEmpty && hintSku ? hintSku : (o.produto || "");
           const fromPlat = isPlatformSku(o);
+          const isUserSku = !!(state.userEditedFields && state.userEditedFields[o.pedido] && state.userEditedFields[o.pedido].produto);
+          const inOquesobra = !!(state.salesMap && state.salesMap[o.pedido] && state.salesMap[o.pedido].sku);
+          const inUpsellerSku = !!(state.upsellerSkuMap && state.upsellerSkuMap[o.pedido]);
+          const skuSource = isUserSku ? "Usuário" : (fromPlat ? "Planilha" : (inOquesobra ? "Oquesobra" : (inUpsellerSku ? "UpSeller" : "Planilha")));
           const hasExactInColS = displaySku && state.skuList.some(s => String(s).trim().toLowerCase() === displaySku.trim().toLowerCase());
           let badge = "";
           if (fromPlat) {
@@ -2704,19 +2713,25 @@ function renderDetailOrdersTable(allOrders) {
               badge = `<span class="sku-platform-badge" title="SKU Importado da plataforma (não cadastrado na Coluna S)">!</span>`;
             }
           }
-          return `<td><div class="sku-cell-wrap"><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${displaySku}" placeholder="Digite um SKU..." />${badge}</div></td>`;
+          return `<td title="Fonte: ${skuSource}"><div class="sku-cell-wrap"><input class="inline-edit" type="text" list="sku-datalist" data-field="produto" value="${displaySku}" placeholder="Digite um SKU..." title="Fonte: ${skuSource}" />${badge}</div></td>`;
         }
         case "preco":
           return `<td><input class="inline-edit num-input ${o.preco < 0 ? "num-neg" : ""}" type="text" data-field="preco" value="${formatBRL(o.preco)}" /></td>`;
         case "taxaVal":
-          return `<td>${formatBRL(platFeeVal)}</td>`;
-        case "taxaPct":
-          return `<td>${platFeePct.toFixed(1).replace(".", ",")}%</td>`;
+          return `<td title="Taxa da plataforma: ${platFeePct.toFixed(1).replace(".", ",")}%">${formatBRL(platFeeVal)}</td>`;
         case "recebido": {
           const taxLabel = isFacebook ? "Isento (Facebook)" : (isCanceled ? "Isento (Cancel.)" : formatBRL(taxVal));
           const m10InfoRec = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
           const epNoteRec = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap[o.pedido] : null;
           const epAppliedRec = state.envioProprioApplied ? state.envioProprioApplied[o.pedido] : null;
+          const acelRec = state.shopeeAceleraMap ? state.shopeeAceleraMap[o.pedido] : null;
+          let acelRowsHtml = "";
+          if (acelRec) {
+            const taxaAcel = Number(acelRec.taxaServico || 0);
+            const recAnt = Number(acelRec.recebidoOriginal || (Number(o.recebido || 0) + taxaAcel));
+            acelRowsHtml = `<div class="recebido-pop-row"><span>Recebido anterior (Acelera):</span><strong>${formatBRL(recAnt)}</strong></div>
+            <div class="recebido-pop-row"><span>Taxa Shopee Acelera:</span><strong style="color:#fb923c">-${formatBRL(taxaAcel)}</strong></div>`;
+          }
           let logLabel = `Logística (Entrega Local):`;
           let logDisplayVal = formatBRL(logVal);
           if (m10InfoRec) {
@@ -2732,6 +2747,7 @@ function renderDetailOrdersTable(allOrders) {
           }
           const popHtml = `<div class="recebido-popover${popDownClass}">
             <div class="recebido-pop-title">Raio-X do Pedido</div>
+            ${acelRowsHtml}
             <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
             <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${taxLabel}</strong></div>
             <div class="recebido-pop-row"><span>${logLabel}</span><strong>${logDisplayVal}</strong></div>
@@ -2741,15 +2757,25 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
         }
         case "lucroBruto":
-          return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</td>`;
+          return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}" title="Recebido (${formatBRL(rec)}) - Custo (${formatBRL(custoPedido)}) = ${formatBRL(o.lucroBruto)} | Preço (${formatBRL(preco)}) - Taxa R$ (${formatBRL(platFeeVal)}) = ${formatBRL(rec)}">${formatBRL(o.lucroBruto)}</td>`;
         case "imposto":
-          return `<td>${formatBRL(taxVal)}</td>`;
-        case "logistica":
-          return `<td>${formatBRL(logVal)}</td>`;
+          return `<td title="Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Faturamento)">${formatBRL(taxVal)}</td>`;
+        case "logistica": {
+          const m10L = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+          const epL = (state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]);
+          const logSourceTip = m10L
+            ? `Fonte: M10 Entregas (Frete: ${formatBRL(m10L.freteM10 || 0)}) + Retirada Fábrica (${formatBRL(logVal)})`
+            : epL
+              ? `Fonte: Envio Próprio (Frete: ${formatBRL(epL.fretePago || epL.valor || 0)}) + Retirada Fábrica (${formatBRL(logVal)})`
+              : isDirectOrFlex(o)
+                ? `Fonte: Retirada Fábrica (Entrega Direta/Flex sem Entrega Local)`
+                : `Fonte: Entrega Local + Retirada Fábrica (${(orderLogRate * 100).toFixed(1).replace(".", ",")}% s/ Custo)`;
+          return `<td title="${logSourceTip}">${formatBRL(logVal)}</td>`;
+        }
         case "juros":
-          return `<td>${formatBRL(jurosVal)}</td>`;
+          return `<td title="Juros (${((rates.jurosRate || 0) * 100).toFixed(1).replace(".", ",")}% s/ Custo)">${formatBRL(jurosVal)}</td>`;
         case "lucroBrReal":
-          return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}">${formatBRL(lucroRealEst)}</td>`;
+          return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}" title="Lucro Bruto (${formatBRL(o.lucroBruto)}) - Imposto (${formatBRL(taxVal)}) - Logística (${formatBRL(logVal)}) - Juros (${formatBRL(jurosVal)}) = ${formatBRL(lucroRealEst)}">${formatBRL(lucroRealEst)}</td>`;
         case "comissao": {
           const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
           return `<td class="${comReal < 0 ? "num-neg" : ""}">${formatBRL(comReal)}</td>`;
@@ -2924,6 +2950,14 @@ document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   saveToLocalStorage();
   renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
   renderPlatformDetail();
+
+  // Registra origem "Usuario" quando editar quantidade ou SKU manualmente
+  if (field === "unid" || field === "produto") {
+    if (!state.userEditedFields) state.userEditedFields = {};
+    if (!state.userEditedFields[order.pedido]) state.userEditedFields[order.pedido] = {};
+    state.userEditedFields[order.pedido][field] = true;
+    try { localStorage.setItem("jbc_user_edited_fields_v1", JSON.stringify(state.userEditedFields)); } catch (_) {}
+  }
 
   // Enfileira salvamento garantido na Planilha Google
   queueOrderSaveToSheet(order, { [field]: newVal });
