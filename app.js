@@ -5957,6 +5957,18 @@ function renderOverviewAbcCurve(skuList) {
   if (el) el.addEventListener(el.type === "text" ? "input" : "change", () => renderOverviewAbcCurve());
 });
 
+// Clique nos cards de KPI de Devolucoes para filtrar por status
+document.getElementById("returns-kpi-grid")?.addEventListener("click", e => {
+  const card = e.target.closest("[data-ret-status]");
+  if (!card) return;
+  const st = card.dataset.retStatus || "";
+  const sel = document.getElementById("filter-return-status");
+  if (sel) {
+    sel.value = (st && sel.value === st) ? "" : st;
+    sel.dispatchEvent(new Event("change"));
+  }
+});
+
 // Menu de configuracoes (engrenagem) e atalhos [data-open-tab]
 document.getElementById("btn-settings-menu")?.addEventListener("click", e => {
   e.stopPropagation();

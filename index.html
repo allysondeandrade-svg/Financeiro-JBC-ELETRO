@@ -647,31 +647,31 @@
 
     <!-- ABA DEVOLUCOES -->
     <section id="tab-returns" class="tab-panel">
-      <div class="kpi-grid" style="margin-bottom:16px">
-        <div class="kpi-card">
+      <div class="kpi-grid" id="returns-kpi-grid" style="margin-bottom:16px">
+        <div class="kpi-card" data-ret-status="" style="cursor:pointer" title="Mostrar todas as devoluções">
           <span class="kpi-label">Total de Devoluções</span>
           <strong class="kpi-value" id="ret-kpi-total">0</strong>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card" data-ret-status="aprovada" style="cursor:pointer" title="Filtrar somente Aprovadas">
           <span class="kpi-label">Aprovadas (!)</span>
           <strong class="kpi-value" id="ret-kpi-aprovada" style="color:#ca8a04">0</strong>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card" data-ret-status="disputa" style="cursor:pointer" title="Filtrar somente Disputa Aprovada">
           <span class="kpi-label">Disputa Aprovada (👍)</span>
           <strong class="kpi-value" id="ret-kpi-disputa" style="color:#16a34a">0</strong>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card" data-ret-status="em_devolucao" style="cursor:pointer" title="Filtrar somente Em Devolução">
           <span class="kpi-label">Em Devolução (↩)</span>
           <strong class="kpi-value" id="ret-kpi-emdev" style="color:#ca8a04">0</strong>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card" data-ret-status="cancelada" style="cursor:pointer" title="Filtrar somente Cancelada Comprador">
           <span class="kpi-label">Cancelada Comprador (👍)</span>
           <strong class="kpi-value" id="ret-kpi-cancelada" style="color:#7c3aed">0</strong>
         </div>
       </div>
 
       <div class="toolbar">
-        <div class="filters">
+        <div class="filters" style="flex-wrap:wrap;align-items:center">
           <input id="search-returns" class="input" type="search" placeholder="Buscar por pedido, SKU, plataforma ou motivo..." />
           <select id="filter-return-platform" class="input">
             <option value="">Todas as Plataformas</option>
@@ -688,9 +688,6 @@
             <option value="in_orders">Presentes na lista de pedidos</option>
             <option value="only_returns">Apenas em Devoluções (📅 Mês anterior)</option>
           </select>
-        </div>
-        <div class="toolbar-actions">
-          <button id="btn-export-returns" class="btn btn-primary" type="button">Exportar Devoluções (.xlsx)</button>
           <button id="btn-clear-returns" class="btn btn-danger-outline" type="button">Limpar Devoluções</button>
         </div>
       </div>
@@ -847,6 +844,6 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222k"></script>
+  <script src="app.js?v=20261222l"></script>
 </body>
 </html>
