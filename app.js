@@ -2732,62 +2732,63 @@ function renderDetailOrdersTable(allOrders) {
         case "taxaVal":
           return `<td title="Taxa da plataforma: ${platFeePct.toFixed(1).replace(".", ",")}%">${formatBRL(platFeeVal)}</td>`;
         case "recebido": {
-          const taxLabel = isFacebook ? "Isento (Facebook)" : (isCanceled ? "Isento (Cancel.)" : formatBRL(taxVal));
-          const m10InfoRec = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
-          const epNoteRec = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap[o.pedido] : null;
-          const epAppliedRec = state.envioProprioApplied ? state.envioProprioApplied[o.pedido] : null;
           const acelRec = state.shopeeAceleraMap ? state.shopeeAceleraMap[o.pedido] : null;
-          let acelRowsHtml = "";
+          let popHtml = "";
           if (acelRec) {
             const taxaAcel = Number(acelRec.taxaServico || 0);
             const recAnt = Number(acelRec.recebidoOriginal || (Number(o.recebido || 0) + taxaAcel));
-            acelRowsHtml = `<div class="recebido-pop-row"><span>Recebido anterior (Acelera):</span><strong>${formatBRL(recAnt)}</strong></div>
-            <div class="recebido-pop-row"><span>Taxa Shopee Acelera:</span><strong style="color:#fb923c">-${formatBRL(taxaAcel)}</strong></div>`;
+            popHtml = `<div class="recebido-popover${popDownClass}">
+              <div class="recebido-pop-title">Shopee Acelera</div>
+              <div class="recebido-pop-row"><span>Recebido anterior:</span><strong>${formatBRL(recAnt)}</strong></div>
+              <div class="recebido-pop-row"><span>Taxa Shopee Acelera:</span><strong style="color:#fb923c">-${formatBRL(taxaAcel)}</strong></div>
+            </div>`;
           }
-          let logLabel = `Logística (Entrega Local):`;
-          let logDisplayVal = formatBRL(logVal);
-          if (m10InfoRec) {
-            logLabel = `Logística (M10 Entregas):`;
-            logDisplayVal = formatBRL(m10InfoRec.freteM10 || 0);
-          } else if (epNoteRec || epAppliedRec) {
-            const freteEp = epAppliedRec ? Number(epAppliedRec.fretePago || 0) : Number(epNoteRec.valor || 0);
-            logLabel = `Logística (Envio Próprio):`;
-            logDisplayVal = formatBRL(freteEp);
-          } else if (isDirectOrFlex(o)) {
-            logLabel = `Logística (Sem M10/Próprio):`;
-            logDisplayVal = `<span style="color:#f87171">${formatBRL(0)}</span>`;
-          }
-          const popHtml = `<div class="recebido-popover${popDownClass}">
-            <div class="recebido-pop-title">Raio-X do Pedido</div>
-            ${acelRowsHtml}
-            <div class="recebido-pop-row"><span>Taxa Plataforma:</span><strong>${platFeePct.toFixed(1).replace(".", ",")}% (${formatBRL(platFeeVal)})</strong></div>
-            <div class="recebido-pop-row"><span>Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Fat.):</span><strong>${taxLabel}</strong></div>
-            <div class="recebido-pop-row"><span>${logLabel}</span><strong>${logDisplayVal}</strong></div>
-            <div class="recebido-pop-row"><span>Juros (${((rates.jurosRate || 0) * 100).toFixed(1).replace(".", ",")}% s/ Custo):</span><strong>${formatBRL(jurosVal)}</strong></div>
-            <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real Est.:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
-          </div>`;
           return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
         }
-        case "lucroBruto":
-          return `<td class="${o.lucroBruto < 0 ? "num-neg" : ""}" title="Recebido (${formatBRL(rec)}) - Custo (${formatBRL(custoPedido)}) = ${formatBRL(o.lucroBruto)} | Preço (${formatBRL(preco)}) - Taxa R$ (${formatBRL(platFeeVal)}) = ${formatBRL(rec)}">${formatBRL(o.lucroBruto)}</td>`;
+        case "lucroBruto": {
+          const lbPop = `<div class="recebido-popover${popDownClass}">
+            <div class="recebido-pop-title">Lucro Bruto</div>
+            <div class="recebido-pop-row"><span>Recebido:</span><strong>${formatBRL(rec)}</strong></div>
+            <div class="recebido-pop-row"><span>Custo (${o.unid} un):</span><strong style="color:#f87171">-${formatBRL(custoPedido)}</strong></div>
+            <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto:</span><strong style="color:${o.lucroBruto < 0 ? "#f87171" : "#4ade80"}">${formatBRL(o.lucroBruto)}</strong></div>
+          </div>`;
+          return `<td><div class="recebido-cell-wrap"><span class="${o.lucroBruto < 0 ? "num-neg" : ""}">${formatBRL(o.lucroBruto)}</span>${lbPop}</div></td>`;
+        }
         case "imposto":
           return `<td title="Imposto (${(taxRate * 100).toFixed(1).replace(".", ",")}% s/ Faturamento)">${formatBRL(taxVal)}</td>`;
         case "logistica": {
           const m10L = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
           const epL = (state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]);
-          const logSourceTip = m10L
-            ? `Fonte: M10 Entregas (Frete: ${formatBRL(m10L.freteM10 || 0)}) + Retirada Fábrica (${formatBRL(logVal)})`
+          const hasM10OrEp = !!(m10L || epL);
+          const freteDireto = m10L ? Number(m10L.freteM10 || 0) : (epL ? Number(epL.fretePago || epL.valor || 0) : 0);
+          const displayLogVal = hasM10OrEp ? freteDireto : logVal;
+          const logSourceLabel = m10L
+            ? "M10 Entregas"
             : epL
-              ? `Fonte: Envio Próprio (Frete: ${formatBRL(epL.fretePago || epL.valor || 0)}) + Retirada Fábrica (${formatBRL(logVal)})`
+              ? "Envio Próprio"
               : isDirectOrFlex(o)
-                ? `Fonte: Retirada Fábrica (Entrega Direta/Flex sem Entrega Local)`
-                : `Fonte: Entrega Local + Retirada Fábrica (${(orderLogRate * 100).toFixed(1).replace(".", ",")}% s/ Custo)`;
-          return `<td title="${logSourceTip}">${formatBRL(logVal)}</td>`;
+                ? "Retirada Fábrica (s/ Ent. Local)"
+                : "Entrega Local + Ret. Fábrica";
+          const logPop = `<div class="recebido-popover${popDownClass}">
+            <div class="recebido-pop-title">Logística</div>
+            <div class="recebido-pop-row"><span>Fonte:</span><strong>${logSourceLabel}</strong></div>
+            <div class="recebido-pop-row recebido-pop-total"><span>Valor:</span><strong>${formatBRL(displayLogVal)}</strong></div>
+          </div>`;
+          return `<td><div class="recebido-cell-wrap"><span>${formatBRL(displayLogVal)}</span>${logPop}</div></td>`;
         }
         case "juros":
           return `<td title="Juros (${((rates.jurosRate || 0) * 100).toFixed(1).replace(".", ",")}% s/ Custo)">${formatBRL(jurosVal)}</td>`;
-        case "lucroBrReal":
-          return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}" title="Lucro Bruto (${formatBRL(o.lucroBruto)}) - Imposto (${formatBRL(taxVal)}) - Logística (${formatBRL(logVal)}) - Juros (${formatBRL(jurosVal)}) = ${formatBRL(lucroRealEst)}">${formatBRL(lucroRealEst)}</td>`;
+        case "lucroBrReal": {
+          const lbrPop = `<div class="recebido-popover${popDownClass}">
+            <div class="recebido-pop-title">Lucro Bruto Real</div>
+            <div class="recebido-pop-row"><span>Lucro Bruto:</span><strong>${formatBRL(o.lucroBruto)}</strong></div>
+            <div class="recebido-pop-row"><span>Imposto:</span><strong style="color:#f87171">-${formatBRL(taxVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Logística:</span><strong style="color:#f87171">-${formatBRL(logVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Juros:</span><strong style="color:#f87171">-${formatBRL(jurosVal)}</strong></div>
+            <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
+          </div>`;
+          return `<td><div class="recebido-cell-wrap"><span class="${lucroRealEst < 0 ? "num-neg" : ""}">${formatBRL(lucroRealEst)}</span>${lbrPop}</div></td>`;
+        }
         case "comissao": {
           const comReal = lucroRealEst * 0.25;
           return `<td class="${comReal < 0 ? "num-neg" : ""}">${formatBRL(comReal)}</td>`;
@@ -5096,7 +5097,9 @@ function isDirectOrFlex(o) {
 
 function getOrderLogisticsCost(o, custoPedido, isCanceled, rates) {
   if (isCanceled || !custoPedido || !rates) return 0;
-  if (isDirectOrFlex(o)) {
+  const hasM10 = !!(state.m10AppliedMap && state.m10AppliedMap[o.pedido]);
+  const hasEp = !!((state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]));
+  if (isDirectOrFlex(o) || hasM10 || hasEp) {
     return custoPedido * (rates.retiradaFabricaRate || 0);
   }
   return custoPedido * ((rates.entregaLocalRate || 0) + (rates.retiradaFabricaRate || 0));
