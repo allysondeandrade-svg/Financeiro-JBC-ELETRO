@@ -6280,6 +6280,25 @@ document.getElementById("returns-kpi-grid")?.addEventListener("click", e => {
   }
 });
 
+// Modo Noturno (toggle nas configuracoes)
+function applyDarkMode(enabled, save = true) {
+  document.documentElement.classList.toggle("dark-mode", !!enabled);
+  const btn = document.getElementById("btn-toggle-dark-mode");
+  if (btn) btn.textContent = enabled ? "☀ Modo Claro" : "🌙 Modo Noturno";
+  if (save) {
+    try { localStorage.setItem("jbc_dark_mode_v1", enabled ? "1" : "0"); } catch (_) {}
+  }
+}
+
+applyDarkMode(localStorage.getItem("jbc_dark_mode_v1") === "1", false);
+
+document.getElementById("btn-toggle-dark-mode")?.addEventListener("click", () => {
+  const isDark = document.documentElement.classList.contains("dark-mode");
+  applyDarkMode(!isDark, true);
+  const menu = document.getElementById("settings-menu");
+  if (menu) menu.hidden = true;
+});
+
 // Menu de configuracoes (engrenagem) e atalhos [data-open-tab]
 document.getElementById("btn-settings-menu")?.addEventListener("click", e => {
   e.stopPropagation();

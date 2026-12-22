@@ -1944,3 +1944,171 @@ body {
 
 
 
+
+
+/* =========================================================
+   MODO NOTURNO 100% (inspirado em dashboards executivos dark)
+   ========================================================= */
+html.dark-mode,
+html.dark-mode body {
+  background: #0b1120 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark-mode .card,
+html.dark-mode .table-card,
+html.dark-mode .kpi-card,
+html.dark-mode .chart-card,
+html.dark-mode .insight-card,
+html.dark-mode .exec-card,
+html.dark-mode .checklist-base-card,
+html.dark-mode .modal-box,
+html.dark-mode .confirm-popup-box,
+html.dark-mode #overview-pricing-thermometer {
+  background: #111827 !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.dark-mode #overview-pricing-thermometer div[style*="background:#f8fafc"],
+html.dark-mode #overview-pricing-thermometer div[style*="background:#ffffff"],
+html.dark-mode #overview-abc-kpis > div {
+  background: #162032 !important;
+  border-color: #243247 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark-mode #overview-pricing-thermometer div[style*="color:#0f172a"],
+html.dark-mode #overview-abc-kpis div[style*="color:#0f172a"] {
+  color: #f8fafc !important;
+}
+
+html.dark-mode .muted,
+html.dark-mode .kpi-label,
+html.dark-mode .checklist-base-date {
+  color: #94a3b8 !important;
+}
+
+html.dark-mode .kpi-value,
+html.dark-mode .checklist-base-count,
+html.dark-mode h2,
+html.dark-mode h3 {
+  color: #f8fafc;
+}
+
+html.dark-mode .status-pill {
+  background: #111827;
+  border-color: #1e293b;
+  color: #cbd5e1;
+}
+
+/* Tabelas no Modo Noturno */
+html.dark-mode .marketplaces-table tbody td:not(.cell-platform),
+html.dark-mode .orders-table tbody td,
+html.dark-mode .detail-orders-table tbody td,
+html.dark-mode .data-table tbody td,
+html.dark-mode .exec-table tbody td {
+  background: #111827 !important;
+  color: #e2e8f0 !important;
+  border-color: #1e293b !important;
+}
+
+html.dark-mode .marketplaces-table tbody tr:nth-child(even) td:not(.cell-platform),
+html.dark-mode .orders-table tbody tr:nth-child(even) td,
+html.dark-mode .data-table tbody tr:nth-child(even) td {
+  background: #131c2e !important;
+}
+
+html.dark-mode .marketplaces-table tbody tr:hover td:not(.cell-platform),
+html.dark-mode .orders-table tbody tr:hover td,
+html.dark-mode .detail-orders-table tbody tr:hover td,
+html.dark-mode #table-resumo-mensal tbody tr:not(.exec-subhead):not(.exec-highlight):hover td {
+  background: #1e293b !important;
+}
+
+/* Destaque de linha selecionada no Modo Noturno */
+html.dark-mode .marketplaces-table tbody tr.row-selected td:not(.cell-platform),
+html.dark-mode #table-resumo-mensal tbody tr.row-selected td,
+html.dark-mode #detail-orders-tbody tr.row-selected td {
+  background: #283852 !important;
+  color: #ffffff !important;
+}
+
+html.dark-mode .exec-table tbody tr.exec-highlight td {
+  background: #1e293b !important;
+  color: #ffffff !important;
+}
+
+html.dark-mode .exec-table tbody tr.exec-subhead td {
+  background: #0f172a !important;
+  color: #93c5fd !important;
+}
+
+html.dark-mode .exec-detail-btn {
+  color: #e2e8f0 !important;
+  border-bottom-color: #475569 !important;
+}
+
+/* Inputs, selects e botoes no Modo Noturno */
+html.dark-mode .input,
+html.dark-mode .inline-edit,
+html.dark-mode select,
+html.dark-mode textarea {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+html.dark-mode .month-select {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+html.dark-mode .btn-secondary,
+html.dark-mode .btn-outline,
+html.dark-mode .checklist-upload-btn {
+  background: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+html.dark-mode .btn-secondary:hover,
+html.dark-mode .btn-outline:hover,
+html.dark-mode .checklist-upload-btn:hover {
+  background: #334155 !important;
+}
+
+html.dark-mode .col-picker-menu {
+  background: #111827 !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+}
+
+html.dark-mode .col-picker-title {
+  color: #93c5fd !important;
+  border-bottom-color: #1e293b !important;
+}
+
+html.dark-mode .col-picker-list label {
+  color: #e2e8f0 !important;
+}
+
+html.dark-mode .insight-item {
+  border-bottom-color: #1e293b !important;
+}
+
+/* Cores de numeros negativos e margens vibrantes no Modo Noturno */
+html.dark-mode .num-neg,
+html.dark-mode .marketplaces-table tbody td.num-neg,
+html.dark-mode .orders-table td.num-neg,
+html.dark-mode .inline-edit.num-neg {
+  color: #f87171 !important;
+}
+
+html.dark-mode .margin-red { color: #f87171 !important; }
+html.dark-mode .margin-orange { color: #fb923c !important; }
+html.dark-mode .margin-yellow { color: #facc15 !important; }
+html.dark-mode .margin-green { color: #4ade80 !important; }
+html.dark-mode .margin-blue { color: #60a5fa !important; }

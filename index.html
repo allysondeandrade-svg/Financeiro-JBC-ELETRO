@@ -11,7 +11,26 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261222u" />
+  <script>
+    (function () {
+      try {
+        var c = localStorage.getItem("jbc_theme_color");
+        if (c && /^#[0-9a-fA-F]{6}$/.test(c)) {
+          var n = parseInt(c.slice(1), 16);
+          var r = Math.min(255, (n >> 16) + 26);
+          var g = Math.min(255, ((n >> 8) & 255) + 26);
+          var b = Math.min(255, (n & 255) + 26);
+          var mid = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+          document.documentElement.style.setProperty("--wine-dark", c);
+          document.documentElement.style.setProperty("--wine-mid", mid);
+        }
+        if (localStorage.getItem("jbc_dark_mode_v1") === "1") {
+          document.documentElement.classList.add("dark-mode");
+        }
+      } catch (e) {}
+    })();
+  </script>
   <!-- SheetJS para leitura e exportacao de .xlsx e .csv direto no navegador -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <!-- Chart.js para graficos interativos no Resumo Geral -->
@@ -54,6 +73,7 @@
         <div class="settings-menu-wrap" id="settings-menu-wrap">
           <button type="button" id="btn-settings-menu" class="tab-btn tab-btn-icon" title="Configurações" aria-label="Configurações">⚙</button>
           <div class="settings-menu" id="settings-menu" hidden>
+            <button type="button" class="settings-menu-item" id="btn-toggle-dark-mode">🌙 Modo Noturno</button>
             <button type="button" class="settings-menu-item" data-open-tab="logs">Registros</button>
             <button type="button" class="settings-menu-item" data-open-tab="config">Usuários &amp; Plataformas</button>
           </div>
@@ -856,7 +876,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222t"></script>
+  <script src="app.js?v=20261222u"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
