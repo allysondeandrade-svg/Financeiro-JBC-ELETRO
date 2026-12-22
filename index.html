@@ -157,23 +157,19 @@
         style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(15,23,42,0.05)">
       </div>
 
-      <!-- Salario Vendedores & Disputas -->
-      <div class="exec-grid" style="margin-bottom:16px">
-        <div class="exec-card">
-          <table class="exec-table" id="table-salario-vendedores"></table>
-        </div>
-        <div class="exec-card">
-          <table class="exec-table" id="table-disputas"></table>
-        </div>
+      <!-- Desempenho por Usuario Responsavel (Cards com Funko Pop + Comissao) -->
+      <div style="margin-bottom:16px">
+        <h3 style="margin:0 0 10px;font-size:15px;font-weight:800">Desempenho por Usuário Responsável</h3>
+        <div id="overview-users-table" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px"></div>
+      </div>
+
+      <!-- Disputas -->
+      <div class="exec-card" style="margin-bottom:16px">
+        <table class="exec-table" id="table-disputas"></table>
       </div>
 
       <!-- Desempenho por Usuario Responsavel -->
-      <div class="charts-grid" style="grid-template-columns:1fr">
-        <div class="chart-card">
-          <h3>Desempenho por Usuário Responsável</h3>
-          <div id="overview-users-table" class="insight-list" style="margin-top:8px"></div>
-        </div>
-      </div>
+      <div style="display:none"></div>
 
       <!-- Formas de Entrega Agrupadas por Familia de Plataforma -->
       <div style="margin-top:20px;margin-bottom:10px">
@@ -928,7 +924,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222z2"></script>
+  <script src="app.js?v=20261222z3"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });

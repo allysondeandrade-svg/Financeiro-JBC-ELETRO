@@ -3157,26 +3157,56 @@ function renderOverviewPage() {
     colorByPlatform[p.name] = p.bg || "#5c1133";
   });
 
-  // Desempenho por Usuario Responsavel
+  // Desempenho por Usuario Responsavel (Cards com Funko Pop + Comissao + Salario do Sheets)
   const byUser = {};
   summaryRows.forEach(r => {
     const u = userByPlatform[r.name] || "Sem responsável";
-    if (!byUser[u]) byUser[u] = { user: u, fat: 0, lucro: 0, qtd: 0 };
+    if (!byUser[u]) byUser[u] = { user: u, fat: 0, comissao: 0, lucro: 0, qtd: 0 };
     byUser[u].fat += r.faturamento;
+    byUser[u].comissao += Number(r.comissao || 0);
     byUser[u].lucro += r.lucroLiq;
     byUser[u].qtd += r.qtd;
   });
 
+  const funkoByUser = {
+    jeremias: "funko-jeremias.png",
+    allyson: "funko-allyson.png",
+    izabela: "funko-izabela.png",
+    johnathan: "funko-johnathan.png"
+  };
+
   const userRows = Object.values(byUser).sort((a, b) => b.fat - a.fat);
-  document.getElementById("overview-users-table").innerHTML = userRows.map(u => {
-    const m = u.fat > 0 ? u.lucro / u.fat : 0;
-    return `
-      <div class="insight-item">
-        <span><strong>${u.user}</strong> (${u.qtd} un)</span>
-        <span>${formatBRL(u.fat)} &middot; <strong class="${u.lucro < 0 ? "num-neg" : ""}">${formatBRL(u.lucro)}</strong> &middot; <span class="margin-badge ${getMarginColorClass(m)}">${formatPct(m)}</span></span>
-      </div>
-    `;
-  }).join("");
+  const usersEl = document.getElementById("overview-users-table");
+  if (usersEl) {
+    usersEl.innerHTML = userRows.map(u => {
+      const m = u.fat > 0 ? u.lucro / u.fat : 0;
+      const uKey = String(u.user || "").trim().toLowerCase();
+      const avatarSrc = funkoByUser[uKey] || "";
+      const avatarHtml = avatarSrc
+        ? `<img src="${avatarSrc}" alt="${u.user}" style="width:96px;height:96px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.35))" />`
+        : `<div style="width:96px;height:96px;border-radius:12px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;flex-shrink:0">${String(u.user || "?")[0]}</div>`;
+      return `
+        <div class="kpi-card" style="display:flex;align-items:center;gap:14px;padding:16px 18px">
+          ${avatarHtml}
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+              <strong style="font-size:16px">${u.user}</strong>
+              <span class="muted" style="font-size:12px">${u.qtd} un</span>
+            </div>
+            <div style="margin-bottom:6px">
+              <div class="muted" style="font-size:11px">Comissão (25%)</div>
+              <div style="font-size:20px;font-weight:800;color:${u.comissao < 0 ? "#f87171" : "#4ade80"}">${formatBRL(u.comissao)}</div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;align-items:center">
+              <span class="muted">Fat.: <strong style="color:inherit">${formatBRL(u.fat)}</strong></span>
+              <span class="muted">Lucro: <strong class="${u.lucro < 0 ? "num-neg" : ""}">${formatBRL(u.lucro)}</strong></span>
+              <span class="margin-badge ${getMarginColorClass(m)}">${formatPct(m)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
 
   // Rankings de Produtos (a partir dos pedidos carregados)
   const bySku = {};
@@ -3498,7 +3528,8 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     comByUser[u] = (comByUser[u] || 0) + (r.comissao || 0);
   });
 
-  document.getElementById("table-salario-vendedores").innerHTML = `
+  const elSalVend = document.getElementById("table-salario-vendedores");
+  if (elSalVend) elSalVend.innerHTML = `
     <thead>
       <tr><th colspan="2" class="exec-th-teal">SALÁRIO VENDEDORES</th></tr>
       <tr><th class="exec-sub-teal">Critério</th><th class="exec-sub-teal">Valor</th></tr>
