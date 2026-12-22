@@ -3176,6 +3176,8 @@ function renderOverviewPage() {
 
   // Curva ABC de Rentabilidade (ordenada por Lucro Liquido decrescente)
   renderOverviewAbcCurve(skuList);
+  // Termometro da Taxa de Precificacao (4%)
+  renderPricingThermometer(orders);
 
   // Graficos Chart.js
   if (typeof Chart === "undefined") return;
@@ -5862,6 +5864,137 @@ function renderSummaryDeliveryGroupCharts(orders) {
 // =========================================================
 const savedTheme = localStorage.getItem("jbc_theme_color");
 if (savedTheme) applyThemeColor(savedTheme, false);
+function renderPricingThermometer(orders) {
+  const el = document.getElementById("overview-pricing-thermometer");
+  if (!el) return;
+
+  const rates = computeGlobalRates(orders || []);
+  const fat = Number(rates.fatEfetivado || 0);
+  const imposto = Number(rates.imposto || 0);
+  const entLocal = Number(rates.entregaLocal || 0);
+  const retFab = Number(rates.retiradaFabrica || 0);
+  const juros = Number(rates.jurosTotal || 0);
+  const totalReal = imposto + entLocal + retFab + juros;
+
+  const TARGET_RATE = 0.04; // 4% padrao de precificacao
+  const reserva4 = fat * TARGET_RATE;
+  const saldo = reserva4 - totalReal; // > 0 = Folga | < 0 = Tirou da margem
+  const taxaRealPct = fat > 0 ? (totalReal / fat) : 0;
+  const diffPct = TARGET_RATE - taxaRealPct;
+
+  const pctOfFat = v => fat > 0 ? ((v / fat) * 100).toFixed(2).replace(".", ",") + "%" : "0,00%";
+
+  // Detecta se o mes ainda esta em andamento (com base na data atual ou ultimo dia do checklist)
+  const now = new Date();
+  const activeM = state.activeMonth || "Dez26";
+  const monthIdxMap = { Jan: 0, Fev: 1, Mar: 2, Abr: 3, Mai: 4, Jun: 5, Jul: 6, Ago: 7, Set: 8, Out: 9, Nov: 10, Dez: 11, Dez26: 11 };
+  const mIdx = monthIdxMap[activeM] !== undefined ? monthIdxMap[activeM] : now.getMonth();
+  const yearNum = activeM === "Dez26" ? 2026 : now.getFullYear();
+  const daysInMonth = new Date(yearNum, mIdx + 1, 0).getDate();
+  const isCurrentMonth = (now.getFullYear() === yearNum && now.getMonth() === mIdx && now.getDate() < daysInMonth);
+
+  // Tenta detectar ultimo dia importado no checklist para maior precisao
+  let dayRef = isCurrentMonth ? now.getDate() : daysInMonth;
+  if (isCurrentMonth && state.importChecklist && state.importChecklist[activeM]) {
+    let maxDay = 0;
+    Object.values(state.importChecklist[activeM]).forEach(entry => {
+      const candidates = [entry?.sales?.maxDate, entry?.maxDate].filter(Boolean);
+      candidates.forEach(dStr => {
+        const m = String(dStr).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        if (m && parseInt(m[2], 10) - 1 === mIdx) {
+          const d = parseInt(m[1], 10);
+          if (d > maxDay && d <= daysInMonth) maxDay = d;
+        }
+      });
+    });
+    if (maxDay >= 1 && maxDay < daysInMonth) dayRef = maxDay;
+  }
+
+  let projHtml = "";
+  if (isCurrentMonth && dayRef >= 1 && dayRef < daysInMonth && fat > 0) {
+    const fator = daysInMonth / dayRef;
+    const fatProj = fat * fator;
+    const fatProjMin = fatProj * 0.90; // margem de erro -10%
+    const fatProjMax = fatProj * 1.10; // margem de erro +10%
+    // Imposto fixo + Logistica e Juros projetados proporcionalmente
+    const custoProj = imposto + (entLocal + retFab + juros) * fator;
+    const taxaProj = custoProj / fatProj;
+    const taxaProjPess = custoProj / fatProjMin;
+    const taxaProjOtim = custoProj / fatProjMax;
+    const saldoProj = (fatProj * TARGET_RATE) - custoProj;
+    const saldoColor = saldoProj >= 0 ? "#16a34a" : "#dc2626";
+    projHtml = `
+      <div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px dashed #cbd5e1;font-size:12.5px">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:4px">
+          📈 Estimativa de Fechamento do Mês (base: dia ${dayRef} de ${daysInMonth} · margem de erro ±10%)
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:#334155">
+          <span>Fat. projetado: <strong>${formatBRL(fatProj)}</strong> <span class="muted">(${formatBRL(fatProjMin)} a ${formatBRL(fatProjMax)})</span></span>
+          <span>Taxa projetada: <strong>${(taxaProj * 100).toFixed(2).replace(".", ",")}%</strong> <span class="muted">(${(taxaProjOtim * 100).toFixed(2).replace(".", ",")}% a ${(taxaProjPess * 100).toFixed(2).replace(".", ",")}%)</span></span>
+          <span>Resultado estimado vs 4%: <strong style="color:${saldoColor}">${saldoProj >= 0 ? "Folga de +" : "Déficit de "}${formatBRL(saldoProj)}</strong></span>
+        </div>
+      </div>
+    `;
+  }
+
+  const isFolga = saldo >= 0;
+  const badgeBg = isFolga ? "#dcfce7" : "#fee2e2";
+  const badgeColor = isFolga ? "#15803d" : "#b91c1c";
+  const statusTitle = isFolga
+    ? `Folga na Margem (+${formatBRL(saldo)})`
+    : `Tirou da Margem (${formatBRL(saldo)})`;
+  const statusDesc = isFolga
+    ? `Os 4% cobriram todos os custos extras e ainda sobrou ${(diffPct * 100).toFixed(2).replace(".", ",")}% (${formatBRL(saldo)}).`
+    : `Os 4% não foram suficientes: faltou ${formatBRL(Math.abs(saldo))} (${(Math.abs(diffPct) * 100).toFixed(2).replace(".", ",")}% acima dos 4%).`;
+
+  el.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+      <div>
+        <h3 style="margin:0;font-size:16px">Termômetro da Taxa de Precificação (Meta: 4,00%)</h3>
+        <span class="muted" style="font-size:12px">Composição dos custos extras sobre o Faturamento Efetivado (${formatBRL(fat)} — sem Facebook/cancelados)</span>
+      </div>
+      <div style="padding:6px 12px;border-radius:999px;background:${badgeBg};color:${badgeColor};font-weight:800;font-size:13px">
+        ${isFolga ? "✓" : "⚠"} ${statusTitle}
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px">
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px">
+        <div class="muted" style="font-size:11.5px">Imposto</div>
+        <div style="font-size:16px;font-weight:800">${formatBRL(imposto)}</div>
+        <div style="font-size:12px;font-weight:700;color:#475569">${pctOfFat(imposto)}</div>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px">
+        <div class="muted" style="font-size:11.5px">Entrega Local</div>
+        <div style="font-size:16px;font-weight:800">${formatBRL(entLocal)}</div>
+        <div style="font-size:12px;font-weight:700;color:#475569">${pctOfFat(entLocal)}</div>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px">
+        <div class="muted" style="font-size:11.5px">Retirada Fábrica</div>
+        <div style="font-size:16px;font-weight:800">${formatBRL(retFab)}</div>
+        <div style="font-size:12px;font-weight:700;color:#475569">${pctOfFat(retFab)}</div>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px">
+        <div class="muted" style="font-size:11.5px">Juros / Antecip. / Cartão</div>
+        <div style="font-size:16px;font-weight:800">${formatBRL(juros)}</div>
+        <div style="font-size:12px;font-weight:700;color:#475569">${pctOfFat(juros)}</div>
+      </div>
+      <div style="background:#0f172a;color:#fff;border-radius:8px;padding:10px 12px">
+        <div style="font-size:11.5px;color:#cbd5e1">Total Custos Extras</div>
+        <div style="font-size:16px;font-weight:800">${formatBRL(totalReal)}</div>
+        <div style="font-size:12px;font-weight:700;color:#93c5fd">${(taxaRealPct * 100).toFixed(2).replace(".", ",")}% vs 4,00%</div>
+      </div>
+      <div style="background:${badgeBg};border:1px solid ${badgeColor}33;border-radius:8px;padding:10px 12px">
+        <div style="font-size:11.5px;color:${badgeColor};font-weight:700">Reserva 4% (${formatBRL(reserva4)})</div>
+        <div style="font-size:16px;font-weight:800;color:${badgeColor}">${saldo >= 0 ? "+" : ""}${formatBRL(saldo)}</div>
+        <div style="font-size:11.5px;color:${badgeColor}">${isFolga ? "Folga no caixa" : "Tirou da margem"}</div>
+      </div>
+    </div>
+    <div class="muted" style="font-size:12px">${statusDesc}</div>
+    ${projHtml}
+  `;
+}
+
 let _lastAbcSkuList = [];
 function renderOverviewAbcCurve(skuList) {
   if (Array.isArray(skuList)) _lastAbcSkuList = skuList;
