@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,8 +11,9 @@
   <meta name="theme-color" content="#000000" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261222x" />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=20261222y" />
   <script>
     (function () {
       try {
@@ -28,7 +30,7 @@
         if (localStorage.getItem("jbc_dark_mode_v1") === "1") {
           document.documentElement.classList.add("dark-mode");
         }
-      } catch (e) {}
+      } catch (e) { }
     })();
   </script>
   <!-- SheetJS para leitura e exportacao de .xlsx e .csv direto no navegador -->
@@ -36,6 +38,7 @@
   <!-- Chart.js para graficos interativos no Resumo Geral -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
+
 <body>
   <header class="topbar">
     <div class="brand">
@@ -71,7 +74,8 @@
         <button class="tab-btn" data-tab="returns">Devoluções (<span id="returns-count">0</span>)</button>
         <button class="tab-btn" data-tab="checklist">Checklist</button>
         <div class="settings-menu-wrap" id="settings-menu-wrap">
-          <button type="button" id="btn-settings-menu" class="tab-btn tab-btn-icon" title="Configurações" aria-label="Configurações">⚙</button>
+          <button type="button" id="btn-settings-menu" class="tab-btn tab-btn-icon" title="Configurações"
+            aria-label="Configurações">⚙</button>
           <div class="settings-menu" id="settings-menu" hidden>
             <button type="button" class="settings-menu-item" id="btn-toggle-dark-mode">🌙 Modo Noturno</button>
             <button type="button" class="settings-menu-item" data-open-tab="logs">Registros</button>
@@ -93,15 +97,18 @@
                 <th colspan="12" id="marketplaces-title-th">
                   <div class="marketplaces-title-bar">
                     <div class="marketplaces-title-left">
-                      <button id="btn-jump-missing-sku" class="btn btn-warn btn-sm" type="button" hidden>⚠ <span id="missing-sku-count">0</span> sem SKU</button>
+                      <button id="btn-jump-missing-sku" class="btn btn-warn btn-sm" type="button" hidden>⚠ <span
+                          id="missing-sku-count">0</span> sem SKU</button>
                     </div>
                     <span class="marketplaces-title-text">MARKETPLACES</span>
                     <div class="marketplaces-title-actions">
                       <div class="col-picker-wrap">
-                        <button type="button" class="title-icon-btn" id="btn-home-columns" title="Configurar colunas" aria-label="Configurar colunas">⚙</button>
+                        <button type="button" class="title-icon-btn" id="btn-home-columns" title="Configurar colunas"
+                          aria-label="Configurar colunas">⚙</button>
                         <div class="col-picker-menu" id="home-col-menu" hidden></div>
                       </div>
-                      <button id="btn-sync-orders-sheet" class="title-icon-btn" type="button" title="Sincronizar Planilha (JBC_ELETRO_2027)" aria-label="Sincronizar Planilha">↻</button>
+                      <button id="btn-sync-orders-sheet" class="title-icon-btn" type="button"
+                        title="Sincronizar Planilha (JBC_ELETRO_2027)" aria-label="Sincronizar Planilha">↻</button>
                     </div>
                   </div>
                 </th>
@@ -130,36 +137,33 @@
           Visão estratégica consolidada de todas as plataformas, entregas, usuários e produtos
         </div>
         <div class="toolbar-actions">
+          <div class="col-picker-wrap">
+            <button id="btn-overview-blocks" class="btn btn-secondary" type="button">⚙ Blocos</button>
+            <div id="overview-blocks-menu" class="col-picker-menu" hidden></div>
+          </div>
           <button class="btn btn-secondary" data-open-tab="compare" type="button">Comparar Meses</button>
           <button id="btn-overview-sync" class="btn btn-primary" type="button">Sincronizar Planilha</button>
         </div>
       </div>
 
-      <!-- KPIs Gerais -->
-      <div class="kpi-grid" id="overview-kpis"></div>
+      <!-- Blocos KPI Arrastaveis e Configuraveis -->
+      <div class="kpi-grid" id="overview-kpis" style="margin-bottom:16px"></div>
 
-      <!-- Blocos Executivos da Planilha (Resumo Mensal, Salario Vendedores, Disputas) -->
-      <div class="exec-grid" style="margin-bottom:16px">
-        <div class="exec-card">
-          <table class="exec-table" id="table-resumo-mensal"></table>
-        </div>
-        <div class="exec-stack">
-          <div class="exec-card">
-            <table class="exec-table" id="table-salario-vendedores"></table>
-          </div>
-          <div class="exec-card">
-            <table class="exec-table" id="table-disputas"></table>
-          </div>
-        </div>
-      </div>
+      <!-- Painel Destaque (Lucro Liquido + Margem por padrao, ou Detalhamento ao clicar em um bloco) -->
+      <div id="overview-spotlight-panel" style="margin-bottom:16px"></div>
 
       <!-- Termometro da Taxa de Precificacao (4%) -->
-      <div id="overview-pricing-thermometer" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(15,23,42,0.05)"></div>
+      <div id="overview-pricing-thermometer"
+        style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(15,23,42,0.05)">
+      </div>
 
-      <!-- M10 Entregas | Trafego | Prejuizos por Plataforma -->
-      <div class="exec-card" style="margin-bottom:16px">
-        <div class="table-scroll">
-          <table class="exec-table" id="table-m10-trafego"></table>
+      <!-- Salario Vendedores & Disputas -->
+      <div class="exec-grid" style="margin-bottom:16px">
+        <div class="exec-card">
+          <table class="exec-table" id="table-salario-vendedores"></table>
+        </div>
+        <div class="exec-card">
+          <table class="exec-table" id="table-disputas"></table>
         </div>
       </div>
 
@@ -187,7 +191,8 @@
       <div style="margin-top:20px;margin-bottom:10px">
         <h3 style="margin:0;font-size:15px;font-weight:800;color:var(--text)">Formas de Entrega por Plataforma (%)</h3>
       </div>
-      <div id="summary-delivery-charts-grid" class="charts-grid" style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr))"></div>
+      <div id="summary-delivery-charts-grid" class="charts-grid"
+        style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr))"></div>
 
       <!-- Rankings de Produtos -->
       <div class="insights-grid" style="margin-top:16px">
@@ -207,10 +212,13 @@
 
       <!-- Curva ABC de Rentabilidade -->
       <div class="card" style="margin-top:16px">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
+        <div
+          style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
           <div>
             <h3 style="margin:0">Curva ABC — Produtos Mais Rentáveis</h3>
-            <span class="muted" style="font-size:12px">Classificação por participação no Lucro Líquido acumulado: <strong>A</strong> (até 80%) · <strong>B</strong> (80% a 95%) · <strong>C</strong> (acima de 95% ou prejuízo)</span>
+            <span class="muted" style="font-size:12px">Classificação por participação no Lucro Líquido acumulado:
+              <strong>A</strong> (até 80%) · <strong>B</strong> (80% a 95%) · <strong>C</strong> (acima de 95% ou
+              prejuízo)</span>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <select id="abc-class-filter" class="input" style="min-width:140px">
@@ -219,10 +227,13 @@
               <option value="B">Somente Classe B</option>
               <option value="C">Somente Classe C</option>
             </select>
-            <input type="text" id="abc-search" class="input" placeholder="Buscar SKU na Curva ABC..." style="min-width:200px" />
+            <input type="text" id="abc-search" class="input" placeholder="Buscar SKU na Curva ABC..."
+              style="min-width:200px" />
           </div>
         </div>
-        <div id="overview-abc-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px"></div>
+        <div id="overview-abc-kpis"
+          style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px">
+        </div>
         <div class="table-wrap" style="max-height:420px;overflow-y:auto">
           <table class="data-table">
             <thead>
@@ -248,10 +259,12 @@
     <section id="tab-compare" class="tab-panel">
       <div class="toolbar">
         <div class="status-pill">
-          Comparação consolidada entre todas as abas mensais (<strong>Jan</strong> a <strong>Dez</strong>) da planilha <strong>JBC_ELETRO_2027</strong>
+          Comparação consolidada entre todas as abas mensais (<strong>Jan</strong> a <strong>Dez</strong>) da planilha
+          <strong>JBC_ELETRO_2027</strong>
         </div>
         <div class="toolbar-actions">
-          <button id="btn-load-compare" class="btn btn-primary" type="button">Carregar Todos os Meses da Planilha</button>
+          <button id="btn-load-compare" class="btn btn-primary" type="button">Carregar Todos os Meses da
+            Planilha</button>
         </div>
       </div>
 
@@ -277,7 +290,10 @@
               </tr>
             </thead>
             <tbody id="compare-months-tbody">
-              <tr><td colspan="9" class="empty-cell">Clique em "Carregar Todos os Meses da Planilha" para gerar a comparação mensal.</td></tr>
+              <tr>
+                <td colspan="9" class="empty-cell">Clique em "Carregar Todos os Meses da Planilha" para gerar a
+                  comparação mensal.</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -293,7 +309,9 @@
             <span class="step-tag">Importação em Massa (Automática)</span>
             <h2>Arraste ou selecione várias planilhas de uma vez</h2>
             <p class="muted">
-              O sistema identifica automaticamente cada arquivo pelo <strong>nome</strong> (ex.: <em>Shopee JBC.xlsx</em>, <em>Mercado Livre Jeremias.xlsx</em>) e pelos <strong>cabeçalhos</strong> (Base de Custos, Income Shopee ou Relatório de Vendas para PROCV).
+              O sistema identifica automaticamente cada arquivo pelo <strong>nome</strong> (ex.: <em>Shopee
+                JBC.xlsx</em>, <em>Mercado Livre Jeremias.xlsx</em>) e pelos <strong>cabeçalhos</strong> (Base de
+              Custos, Income Shopee ou Relatório de Vendas para PROCV).
             </p>
           </div>
           <label class="bulk-drop-zone" id="bulk-drop-zone">
@@ -325,7 +343,8 @@
         <div class="upload-card">
           <div class="step-tag">1. Oquesobra</div>
           <h2>ExportacaoDeVendasOquesobra</h2>
-          <p>Busca o <strong>SKU PRODUTO</strong> (<code>PROCV</code> por <em>CÓD. DO PEDIDO</em>), a <em>LOJA</em> e, quando aplicável, o valor líquido recebido.</p>
+          <p>Busca o <strong>SKU PRODUTO</strong> (<code>PROCV</code> por <em>CÓD. DO PEDIDO</em>), a <em>LOJA</em> e,
+            quando aplicável, o valor líquido recebido.</p>
           <label class="file-drop">
             <input type="file" id="file-sales" accept=".csv,.xlsx,.xls" />
             <span>Selecionar Oquesobra (.csv / .xlsx)</span>
@@ -336,19 +355,22 @@
         <div class="upload-card">
           <div class="step-tag">2. UpSeller (Entregas)</div>
           <h2>Export_Order... (.xlsx / .csv)</h2>
-          <p>Cruza <em>Nº de Pedido da Plataforma</em> para preencher automaticamente o <strong>Método de Envio</strong> (<code>DBA</code>, <code>FBA</code>, <code>Full</code>, <code>Flex</code>, etc.). Fica salvo na memória.</p>
+          <p>Cruza <em>Nº de Pedido da Plataforma</em> para preencher automaticamente o <strong>Método de Envio</strong>
+            (<code>DBA</code>, <code>FBA</code>, <code>Full</code>, <code>Flex</code>, etc.). Fica salvo na memória.</p>
           <label class="file-drop">
             <input type="file" id="file-upseller" accept=".xlsx,.xls,.csv" />
             <span>Selecionar UpSeller (.xlsx / .csv)</span>
           </label>
           <div class="upload-status" id="status-upseller">Nenhum arquivo carregado</div>
-          <button id="btn-backfill-upseller-sku" class="btn btn-secondary btn-sm" type="button" style="margin-top:8px;width:100%">Preencher SKUs vazios com UpSeller</button>
+          <button id="btn-backfill-upseller-sku" class="btn btn-secondary btn-sm" type="button"
+            style="margin-top:8px;width:100%">Preencher SKUs vazios com UpSeller</button>
         </div>
 
         <div class="upload-card">
           <div class="step-tag">Shopee Acelera</div>
           <h2>Informativo Shopee Acelera (.csv / .xlsx)</h2>
-          <p>Faz PROCV pelo <strong>ID do pedido</strong> e atualiza o <strong>Recebido</strong> real (descontando a taxa do resgate rápido) direto na planilha.</p>
+          <p>Faz PROCV pelo <strong>ID do pedido</strong> e atualiza o <strong>Recebido</strong> real (descontando a
+            taxa do resgate rápido) direto na planilha.</p>
           <label class="file-drop">
             <input type="file" id="file-shopee-acelera" accept=".xlsx,.xls,.csv" multiple />
             <span>Selecionar Shopee Acelera (.csv / .xlsx)</span>
@@ -359,7 +381,8 @@
         <div class="upload-card">
           <div class="step-tag">M10 Entregas</div>
           <h2>CSV M10 Entregas (.csv / .xlsx)</h2>
-          <p>Cruza o <strong>Identificador (Rastreio)</strong> da M10 com o <strong>UpSeller</strong>, desconta o frete do <strong>Recebido</strong> nos pedidos de <em>Entrega Direta</em> e grava na planilha.</p>
+          <p>Cruza o <strong>Identificador (Rastreio)</strong> da M10 com o <strong>UpSeller</strong>, desconta o frete
+            do <strong>Recebido</strong> nos pedidos de <em>Entrega Direta</em> e grava na planilha.</p>
           <label class="file-drop">
             <input type="file" id="file-m10-entregas" accept=".xlsx,.xls,.csv" multiple />
             <span>Selecionar M10 Entregas (.csv / .xlsx)</span>
@@ -370,7 +393,8 @@
         <div class="upload-card">
           <div class="step-tag">3. Vendas Plataforma</div>
           <h2>Shopee JBC, Amazon JBC, etc.</h2>
-          <p>Selecione uma ou várias planilhas de vendas das plataformas. Identifica a plataforma pelo nome do arquivo e cruza com <strong>Oquesobra</strong> e <strong>UpSeller</strong>.</p>
+          <p>Selecione uma ou várias planilhas de vendas das plataformas. Identifica a plataforma pelo nome do arquivo e
+            cruza com <strong>Oquesobra</strong> e <strong>UpSeller</strong>.</p>
           <label class="file-drop">
             <input type="file" id="file-income" accept=".xlsx,.xls,.csv" multiple />
             <span>Selecionar Vendas Plataforma (.xlsx / .csv)</span>
@@ -392,7 +416,8 @@
 
       <div class="process-bar">
         <button id="btn-process" class="btn btn-primary btn-lg">Processar Cruzamento e Calcular</button>
-        <label class="checkbox-label" title="Se marcado, pedidos que já existem na aba do mês na planilha Google serão ignorados (útil ao subir relatório de 1 a 30 depois de já ter subido de 1 a 15).">
+        <label class="checkbox-label"
+          title="Se marcado, pedidos que já existem na aba do mês na planilha Google serão ignorados (útil ao subir relatório de 1 a 30 depois de já ter subido de 1 a 15).">
           <input id="chk-only-new-orders" type="checkbox" checked />
           Adicionar apenas pedidos novos (ignorar já gravados)
         </label>
@@ -415,7 +440,8 @@
           </select>
           <label class="checkbox-label">
             <input type="checkbox" id="filter-duplicates" />
-            Somente duplicados (<span class="return-badge return-badge-red" style="width:15px;height:15px;font-size:10px">❐</span>)
+            Somente duplicados (<span class="return-badge return-badge-red"
+              style="width:15px;height:15px;font-size:10px">❐</span>)
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="filter-missing-sku" />
@@ -423,7 +449,8 @@
           </label>
         </div>
         <div class="toolbar-actions">
-          <button id="btn-push-orders-sheet" class="btn btn-primary" type="button">Gravar Pedidos na Planilha Google</button>
+          <button id="btn-push-orders-sheet" class="btn btn-primary" type="button">Gravar Pedidos na Planilha
+            Google</button>
           <button id="btn-export-orders" class="btn btn-secondary">Exportar Pedidos (.xlsx)</button>
         </div>
       </div>
@@ -450,7 +477,8 @@
             </thead>
             <tbody id="orders-tbody">
               <tr>
-                <td colspan="13" class="empty-cell">Nenhum pedido processado ainda. Importe suas planilhas na aba "Importar Planilhas".</td>
+                <td colspan="13" class="empty-cell">Nenhum pedido processado ainda. Importe suas planilhas na aba
+                  "Importar Planilhas".</td>
               </tr>
             </tbody>
           </table>
@@ -475,9 +503,12 @@
         <!-- Card 2: Sincronizacao Google Sheets (Apps Script) -->
         <div class="config-card">
           <h2>Sincronizar com Google Sheets</h2>
-          <p class="muted">Cole a URL do Web App do Apps Script (<code>apps-script/Code.gs</code>) da planilha <strong>JBC_ELETRO_2027</strong>. Grava Plataforma na <strong>Coluna A</strong> e Usuário na <strong>Coluna B</strong>.</p>
+          <p class="muted">Cole a URL do Web App do Apps Script (<code>apps-script/Code.gs</code>) da planilha
+            <strong>JBC_ELETRO_2027</strong>. Grava Plataforma na <strong>Coluna A</strong> e Usuário na <strong>Coluna
+              B</strong>.</p>
           <div class="inline-form">
-            <input type="url" id="input-gas-url" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
+            <input type="url" id="input-gas-url" class="input"
+              placeholder="https://script.google.com/macros/s/.../exec" />
             <button id="btn-save-gas-url" class="btn btn-secondary" type="button">Salvar URL</button>
           </div>
           <div class="sync-actions">
@@ -496,12 +527,18 @@
               Cor <input type="color" id="input-theme-color" value="#5c1133" />
             </label>
             <div class="theme-presets" id="theme-presets">
-              <button type="button" class="theme-dot" data-theme-color="#5c1133" style="background:#5c1133" title="Vinho Padrão"></button>
-              <button type="button" class="theme-dot" data-theme-color="#1e3a8a" style="background:#1e3a8a" title="Azul Marinho"></button>
-              <button type="button" class="theme-dot" data-theme-color="#065f46" style="background:#065f46" title="Verde Esmeralda"></button>
-              <button type="button" class="theme-dot" data-theme-color="#1f2937" style="background:#1f2937" title="Grafite"></button>
-              <button type="button" class="theme-dot" data-theme-color="#4c1d95" style="background:#4c1d95" title="Roxo"></button>
-              <button type="button" class="theme-dot" data-theme-color="#991b1b" style="background:#991b1b" title="Vermelho"></button>
+              <button type="button" class="theme-dot" data-theme-color="#5c1133" style="background:#5c1133"
+                title="Vinho Padrão"></button>
+              <button type="button" class="theme-dot" data-theme-color="#1e3a8a" style="background:#1e3a8a"
+                title="Azul Marinho"></button>
+              <button type="button" class="theme-dot" data-theme-color="#065f46" style="background:#065f46"
+                title="Verde Esmeralda"></button>
+              <button type="button" class="theme-dot" data-theme-color="#1f2937" style="background:#1f2937"
+                title="Grafite"></button>
+              <button type="button" class="theme-dot" data-theme-color="#4c1d95" style="background:#4c1d95"
+                title="Roxo"></button>
+              <button type="button" class="theme-dot" data-theme-color="#991b1b" style="background:#991b1b"
+                title="Vermelho"></button>
             </div>
             <button type="button" id="btn-reset-theme" class="btn btn-secondary btn-sm">Padrão</button>
           </div>
@@ -511,10 +548,12 @@
       <!-- Card 3: Plataformas e Vinculo com Usuarios -->
       <div class="config-card" style="margin-top:16px">
         <h2>Plataformas e Usuário Responsável</h2>
-        <p class="muted">Crie novas plataformas ou altere o usuário responsável e a cor de cada uma. As alterações refletem na tela <strong>Marketplaces</strong>.</p>
+        <p class="muted">Crie novas plataformas ou altere o usuário responsável e a cor de cada uma. As alterações
+          refletem na tela <strong>Marketplaces</strong>.</p>
 
         <form id="form-add-platform" class="platform-form">
-          <input type="text" id="input-new-platform" class="input" placeholder="Nome da plataforma (ex: Shopee Loja 2)" required />
+          <input type="text" id="input-new-platform" class="input" placeholder="Nome da plataforma (ex: Shopee Loja 2)"
+            required />
           <select id="select-new-platform-user" class="input" required></select>
           <label class="color-picker-label" title="Cor de fundo">
             Fundo <input type="color" id="input-new-platform-bg" value="#f44336" />
@@ -544,7 +583,8 @@
     <section id="tab-platform-detail" class="tab-panel">
       <div class="detail-header">
         <div class="detail-title-wrap">
-          <button id="btn-back-marketplaces" type="button" style="background:none;border:none;padding:0;cursor:pointer" title="Voltar para Marketplaces">
+          <button id="btn-back-marketplaces" type="button" style="background:none;border:none;padding:0;cursor:pointer"
+            title="Voltar para Marketplaces">
             <span id="detail-platform-badge" class="platform-badge">Plataforma</span>
           </button>
           <span id="detail-platform-user" class="muted"></span>
@@ -554,15 +594,18 @@
             <input type="file" id="file-detail-import" accept=".xlsx,.xls,.csv" multiple hidden />
             Importar Planilha
           </label>
-          <label id="btn-detail-acelera-wrap" class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar Informativo Shopee Acelera para atualizar o Recebido real">
+          <label id="btn-detail-acelera-wrap" class="btn btn-secondary" style="cursor:pointer;margin:0"
+            title="Importar Informativo Shopee Acelera para atualizar o Recebido real">
             <input type="file" id="file-detail-acelera" accept=".xlsx,.xls,.csv" multiple hidden />
             Shopee Acelera
           </label>
-          <label id="btn-detail-m10-wrap" class="btn btn-secondary" style="cursor:pointer;margin:0" title="Importar CSV da M10 Entregas para descontar o frete de Entrega Direta">
+          <label id="btn-detail-m10-wrap" class="btn btn-secondary" style="cursor:pointer;margin:0"
+            title="Importar CSV da M10 Entregas para descontar o frete de Entrega Direta">
             <input type="file" id="file-detail-m10" accept=".xlsx,.xls,.csv" multiple hidden />
             M10 Entregas
           </label>
-          <button id="btn-detail-clear-platform" class="btn btn-danger-outline" type="button">Zerar Plataforma na Planilha</button>
+          <button id="btn-detail-clear-platform" class="btn btn-danger-outline" type="button">Zerar Plataforma na
+            Planilha</button>
           <button id="btn-detail-sync" class="btn btn-secondary" type="button">Recarregar da Planilha</button>
         </div>
       </div>
@@ -582,7 +625,8 @@
         </div>
         <div class="insight-card">
           <h3>Resumo por Tipo de Entrega (%)</h3>
-          <div style="height:175px;margin-bottom:10px;position:relative"><canvas id="chart-detail-delivery"></canvas></div>
+          <div style="height:175px;margin-bottom:10px;position:relative"><canvas id="chart-detail-delivery"></canvas>
+          </div>
           <div id="insight-deliveries" class="insight-list"></div>
         </div>
       </div>
@@ -602,14 +646,17 @@
                 <label><input type="checkbox" data-status-opt="loss" /> <span>Com prejuízo</span></label>
                 <label><input type="checkbox" data-status-opt="dup" /> <span>Duplicados (❐)</span></label>
                 <label><input type="checkbox" data-status-opt="missing_sku" /> <span>SKU não encontrado</span></label>
-                <label><input type="checkbox" data-status-opt="platform_sku" /> <span>SKU da plataforma (!)</span></label>
+                <label><input type="checkbox" data-status-opt="platform_sku" /> <span>SKU da plataforma
+                    (!)</span></label>
                 <label><input type="checkbox" data-status-opt="return" /> <span>Com devolução</span></label>
                 <label><input type="checkbox" data-status-opt="no_m10" /> <span>Sem M10 (🚚)</span></label>
                 <label><input type="checkbox" data-status-opt="envio_proprio" /> <span>Envio Próprio (🚚)</span></label>
               </div>
               <div style="display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0">
-                <button id="btn-detail-status-all" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar Todos</button>
-                <button id="btn-detail-status-clear" class="btn btn-secondary btn-sm" type="button" style="flex:1">Limpar Seleção</button>
+                <button id="btn-detail-status-all" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar
+                  Todos</button>
+                <button id="btn-detail-status-clear" class="btn btn-secondary btn-sm" type="button"
+                  style="flex:1">Limpar Seleção</button>
               </div>
             </div>
           </div>
@@ -620,10 +667,13 @@
               <div class="col-picker-title">Exibir / Ocultar Colunas</div>
               <div id="detail-col-checkboxes" class="col-picker-list"></div>
               <div style="display:flex;gap:6px;margin-top:8px">
-                <button id="btn-detail-select-all-cols" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar Todas</button>
-                <button id="btn-detail-save-cols" class="btn btn-primary btn-sm" type="button" style="flex:1">Salvar Filtro</button>
+                <button id="btn-detail-select-all-cols" class="btn btn-secondary btn-sm" type="button"
+                  style="flex:1">Marcar Todas</button>
+                <button id="btn-detail-save-cols" class="btn btn-primary btn-sm" type="button" style="flex:1">Salvar
+                  Filtro</button>
               </div>
-              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button" style="width:100%;margin-top:6px">Restaurar Padrão</button>
+              <button id="btn-detail-reset-cols" class="btn btn-secondary btn-sm" type="button"
+                style="width:100%;margin-top:6px">Restaurar Padrão</button>
             </div>
           </div>
         </div>
@@ -648,7 +698,8 @@
     <section id="tab-logs" class="tab-panel">
       <div class="toolbar">
         <div class="filters">
-          <input id="search-logs" class="input" type="search" placeholder="Buscar por ID, pedido, plataforma, coluna ou anotação..." />
+          <input id="search-logs" class="input" type="search"
+            placeholder="Buscar por ID, pedido, plataforma, coluna ou anotação..." />
           <span class="muted" id="logs-count-label">0 registros</span>
         </div>
         <div class="toolbar-actions">
@@ -675,7 +726,10 @@
               </tr>
             </thead>
             <tbody id="logs-tbody">
-              <tr><td colspan="9" class="empty-cell">Clique em "Atualizar Registros" para carregar o histórico da aba R.</td></tr>
+              <tr>
+                <td colspan="9" class="empty-cell">Clique em "Atualizar Registros" para carregar o histórico da aba R.
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -697,11 +751,13 @@
           <span class="kpi-label">Disputa Aprovada (👍)</span>
           <strong class="kpi-value" id="ret-kpi-disputa" style="color:#16a34a">0</strong>
         </div>
-        <div class="kpi-card" data-ret-status="em_devolucao" style="cursor:pointer" title="Filtrar somente Em Devolução">
+        <div class="kpi-card" data-ret-status="em_devolucao" style="cursor:pointer"
+          title="Filtrar somente Em Devolução">
           <span class="kpi-label">Em Devolução (↩)</span>
           <strong class="kpi-value" id="ret-kpi-emdev" style="color:#ca8a04">0</strong>
         </div>
-        <div class="kpi-card" data-ret-status="cancelada" style="cursor:pointer" title="Filtrar somente Cancelada Comprador">
+        <div class="kpi-card" data-ret-status="cancelada" style="cursor:pointer"
+          title="Filtrar somente Cancelada Comprador">
           <span class="kpi-label">Cancelada Comprador (👍)</span>
           <strong class="kpi-value" id="ret-kpi-cancelada" style="color:#7c3aed">0</strong>
         </div>
@@ -711,7 +767,8 @@
 
       <div class="toolbar">
         <div class="filters" style="flex-wrap:wrap;align-items:center">
-          <input id="search-returns" class="input" type="search" placeholder="Buscar por pedido, SKU, plataforma ou motivo..." />
+          <input id="search-returns" class="input" type="search"
+            placeholder="Buscar por pedido, SKU, plataforma ou motivo..." />
           <select id="filter-return-platform" class="input">
             <option value="">Todas as Plataformas</option>
           </select>
@@ -749,7 +806,10 @@
               </tr>
             </thead>
             <tbody id="returns-tbody">
-              <tr><td colspan="9" class="empty-cell">Nenhuma planilha de devolução importada ainda. Suba na aba "Importar Planilhas" (card 4. Devolução).</td></tr>
+              <tr>
+                <td colspan="9" class="empty-cell">Nenhuma planilha de devolução importada ainda. Suba na aba "Importar
+                  Planilhas" (card 4. Devolução).</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -760,7 +820,8 @@
     <section id="tab-checklist" class="tab-panel">
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:18px">Checklist de Importações — <span id="checklist-month-label">Dez26</span></h2>
+          <h2 style="margin:0;font-size:18px">Checklist de Importações — <span id="checklist-month-label">Dez26</span>
+          </h2>
         </div>
         <div class="toolbar-actions">
           <button id="btn-clear-checklist" class="btn btn-danger-outline" type="button">Limpar Checklist do Mês</button>
@@ -879,11 +940,12 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222x"></script>
+  <script src="app.js?v=20261222y"></script>
   <script>
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+      navigator.serviceWorker.register("sw.js").catch(() => { });
     }
   </script>
 </body>
+
 </html>

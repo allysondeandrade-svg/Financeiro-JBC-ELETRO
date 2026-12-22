@@ -3219,6 +3219,8 @@ function renderOverviewPage() {
   renderOverviewAbcCurve(skuList);
   // Termometro da Taxa de Precificacao (4%)
   renderPricingThermometer(orders);
+  // Blocos KPI arrastaveis + Painel Destaque (substitui lista Resumo Mensal e tabela M10/Trafego/Prejuizo)
+  renderOverviewKpiBlocksAndSpotlight(summaryRows, orders);
 
   // Graficos Chart.js
   if (typeof Chart === "undefined") return;
@@ -3456,7 +3458,8 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
 
   const btnRow = (key, label) => `<button type="button" class="exec-detail-btn" data-expense-detail="${key}">${label}</button>`;
 
-  document.getElementById("table-resumo-mensal").innerHTML = `
+  const elResumoMensal = document.getElementById("table-resumo-mensal");
+  if (elResumoMensal) elResumoMensal.innerHTML = `
     <thead>
       <tr><th colspan="2" class="exec-th-teal">RESUMO MENSAL</th></tr>
       <tr><th class="exec-sub-teal">Critério</th><th class="exec-sub-teal">Valor</th></tr>
@@ -3603,7 +3606,8 @@ function renderExecutiveBlocks(summaryRows, orders, totalFat, totalLucroMkt) {
     `;
   }).join("");
 
-  document.getElementById("table-m10-trafego").innerHTML = `
+  const elM10Trafego = document.getElementById("table-m10-trafego");
+  if (elM10Trafego) elM10Trafego.innerHTML = `
     <thead>
       <tr>
         <th colspan="3" class="exec-th-green">M10 ENTREGAS</th>
@@ -6334,6 +6338,363 @@ document.getElementById("returns-kpi-grid")?.addEventListener("click", e => {
     sel.value = (st && sel.value === st) ? "" : st;
     sel.dispatchEvent(new Event("change"));
   }
+});
+
+// =========================================================
+// RESUMO GERAL: BLOCOS KPI ARRASTAVEIS + PAINEL DESTAQUE INLINE
+// =========================================================
+const DEFAULT_OVERVIEW_BLOCKS = [
+  "faturamento", "recebido", "lucro_bruto", "ticket_medio", "unidades", "taxa_extra",
+  "desp_fixa", "desp_pontual", "ret_fabrica", "entrega_local", "m10_avulso",
+  "trafego", "prejuizo", "juros", "cancelamento", "lucro_negativo", "disputa_ganha"
+];
+let _overviewActiveSpotlight = null;
+let _overviewDragBlockKey = null;
+let _lastOverviewBlocksCtx = null;
+
+function getOverviewBlockPrefs() {
+  let order = [...DEFAULT_OVERVIEW_BLOCKS];
+  let hidden = [];
+  try {
+    const savedOrder = JSON.parse(localStorage.getItem("jbc_ov_blocks_order_v1") || "null");
+    if (Array.isArray(savedOrder) && savedOrder.length) {
+      order = savedOrder.filter(k => DEFAULT_OVERVIEW_BLOCKS.includes(k));
+      DEFAULT_OVERVIEW_BLOCKS.forEach(k => { if (!order.includes(k)) order.push(k); });
+    }
+    const savedHidden = JSON.parse(localStorage.getItem("jbc_ov_blocks_hidden_v1") || "[]");
+    if (Array.isArray(savedHidden)) hidden = savedHidden;
+  } catch (_) {}
+  return { order, hidden };
+}
+
+function getManualPlatMap(storagePrefix) {
+  const m = state.activeMonth || "Dez26";
+  try { return JSON.parse(localStorage.getItem(`${storagePrefix}_${m}`) || "{}"); } catch { return {}; }
+}
+
+function saveManualPlatMap(storagePrefix, mapObj) {
+  const m = state.activeMonth || "Dez26";
+  try { localStorage.setItem(`${storagePrefix}_${m}`, JSON.stringify(mapObj || {})); } catch (_) {}
+}
+
+function renderOverviewKpiBlocksAndSpotlight(summaryRows, orders) {
+  const kpisEl = document.getElementById("overview-kpis");
+  const spotEl = document.getElementById("overview-spotlight-panel");
+  if (!kpisEl || !spotEl) return;
+
+  let totalFat = 0, totalRec = 0, totalLucroB = 0, totalLucroMkt = 0, totalQtd = 0;
+  (summaryRows || []).forEach(r => {
+    totalFat += r.faturamento;
+    totalRec += r.recebido;
+    totalLucroB += r.lucroBruto;
+    totalLucroMkt += r.lucroLiq;
+    totalQtd += r.qtd;
+  });
+
+  const ticketMedio = totalQtd > 0 ? totalFat / totalQtd : 0;
+  const lossOrders = (orders || []).filter(o => o.lucroBruto < 0 || o.lucroLiq < 0);
+  const rates = computeGlobalRates(orders || []);
+  const extraPricingTotal = (rates.imposto || 0) + (rates.entregaLocal || 0) + (rates.retiradaFabrica || 0) + (rates.jurosTotal || 0);
+  const taxaExtraPct = rates.fatEfetivado > 0 ? (extraPricingTotal / rates.fatEfetivado) : 0;
+
+  // Dados da aba Note
+  const notesList = (state.noteData && Array.isArray(state.noteData.notes)) ? state.noteData.notes : [];
+  const hasNotes = notesList.length > 0;
+  const isNoteJuros = n => {
+    const nm = normalizeHeader(n.marcador || "");
+    const nd = normalizeHeader(n.descricao || "");
+    return nm.includes("juros") || (nm.includes("prejuizo") && (nd.includes("juros") || nd.includes("antecipacao") || nd.includes("cartao")));
+  };
+  let noteEntLocal = 0, noteDespPont = 0, notePrej = 0, noteDespFixa = 0, noteRetFab = 0, noteJuros = 0;
+  notesList.forEach(n => {
+    const nm = normalizeHeader(n.marcador || "");
+    const v = Number(n.valor) || 0;
+    if (nm.includes("entregalocal")) noteEntLocal += v;
+    else if (nm.includes("gastopontual") || nm.includes("despesapontual") || nm.includes("uber")) noteDespPont += v;
+    else if (isNoteJuros(n)) noteJuros += v;
+    else if (nm.includes("prejuizo")) notePrej += v;
+    else if (nm.includes("despesafixa") || nm.includes("gastofixo") || nm.includes("imposto")) noteDespFixa += v;
+    else if (nm.includes("retiradafabrica")) noteRetFab += v;
+  });
+
+  const despFixa = hasNotes && noteDespFixa > 0 ? noteDespFixa : DEFAULT_DESPESAS_FIXAS.reduce((a, b) => a + b.valor, 0);
+  const despPontual = hasNotes ? noteDespPont : 0;
+  const retFabrica = hasNotes ? noteRetFab : 0;
+  const entregaLocal = hasNotes ? noteEntLocal : 0;
+  const juros = hasNotes ? noteJuros : 0;
+  const m10AvulsoTotal = (state.m10Avulsos || []).reduce((a, x) => a + (Number(x.total) || 0), 0);
+
+  // Trafego Investido e Prejuizo editaveis por plataforma
+  const trafegoMap = getManualPlatMap("jbc_ov_trafego_v1");
+  const prejuizoPlatMap = getManualPlatMap("jbc_ov_prejuizo_v1");
+  const trafegoTotal = Object.values(trafegoMap).reduce((a, v) => a + (Number(v) || 0), 0);
+  const prejuizoPlatTotal = Object.values(prejuizoPlatMap).reduce((a, v) => a + (Number(v) || 0), 0);
+  const prejuizoTotal = (hasNotes ? notePrej : 0) + prejuizoPlatTotal;
+
+  const negReturns = Object.values(state.returnsMap || {})
+    .map(ret => {
+      const ord = (orders || []).find(o => o.pedido === ret.pedido);
+      const val = (Number(ret.valorFinal) < 0) ? Number(ret.valorFinal) : (ord && ord.recebido < 0 ? ord.recebido : 0);
+      return { data: ret.pedido, desc: `${ret.sku || (ord ? ord.produto : "-")} (${ret.status || "Devolução"})`, plat: ret.plataforma || (ord ? ord.marketplace : "-"), valor: val };
+    })
+    .filter(x => x.valor < 0);
+  const cancelamento = negReturns.reduce((a, x) => a + x.valor, 0);
+  const lucroNegativo = lossOrders.reduce((a, o) => a + (Number(o.lucroLiq) || 0), 0);
+  const disputaGanha = (orders || []).filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha")).reduce((a, o) => a + (Number(o.recebido) || 0), 0);
+
+  const totalDespesas = despFixa + despPontual + retFabrica + entregaLocal + prejuizoTotal + juros + m10AvulsoTotal + trafegoTotal;
+  const lucroLiqFinal = totalLucroMkt - totalDespesas + disputaGanha;
+  const margemLiqFinal = totalFat > 0 ? lucroLiqFinal / totalFat : 0;
+
+  const blockDefs = {
+    faturamento: { label: "Faturamento Total", valHtml: formatBRL(totalFat), valRaw: totalFat, clickable: false },
+    recebido: { label: "Recebido Total", valHtml: formatBRL(totalRec), valRaw: totalRec, clickable: false },
+    lucro_bruto: { label: "Lucro Bruto", valHtml: formatBRL(totalLucroB), valRaw: totalLucroB, clickable: false },
+    ticket_medio: { label: "Ticket Médio", valHtml: formatBRL(ticketMedio), valRaw: ticketMedio, clickable: false },
+    unidades: { label: "Unidades / Prejuízos", valHtml: `${totalQtd} <span style="font-size:13px" class="${lossOrders.length > 0 ? "num-neg" : "muted"}">(${lossOrders.length} prej.)</span>`, valRaw: totalQtd, clickable: false },
+    taxa_extra: { label: "Taxa Extra Precificação", valHtml: `<span style="color:#60a5fa">${formatPct(taxaExtraPct)}</span>`, valRaw: taxaExtraPct, clickable: false },
+    desp_fixa: { label: "Despesa Fixa", valHtml: formatBRL(despFixa), valRaw: despFixa, clickable: true },
+    desp_pontual: { label: "Despesa Pontual", valHtml: formatBRL(despPontual), valRaw: despPontual, clickable: true },
+    ret_fabrica: { label: "Retirada Fábrica", valHtml: formatBRL(retFabrica), valRaw: retFabrica, clickable: true },
+    entrega_local: { label: "Entrega Local", valHtml: formatBRL(entregaLocal), valRaw: entregaLocal, clickable: true },
+    m10_avulso: { label: "Pedidos Avulso M10", valHtml: formatBRL(m10AvulsoTotal), valRaw: m10AvulsoTotal, clickable: true },
+    trafego: { label: "Tráfego Investido", valHtml: formatBRL(trafegoTotal), valRaw: trafegoTotal, clickable: true, editable: true },
+    prejuizo: { label: "Prejuízo", valHtml: formatBRL(prejuizoTotal), valRaw: prejuizoTotal, clickable: true, editable: true },
+    juros: { label: "Juros", valHtml: formatBRL(juros), valRaw: juros, clickable: true },
+    cancelamento: { label: "Cancelamento", valHtml: `<span class="${cancelamento < 0 ? "num-neg" : ""}">${formatBRL(cancelamento)}</span>`, valRaw: cancelamento, clickable: true },
+    lucro_negativo: { label: "Lucro Negativo", valHtml: `<span class="${lucroNegativo < 0 ? "num-neg" : ""}">${formatBRL(lucroNegativo)}</span>`, valRaw: lucroNegativo, clickable: true },
+    disputa_ganha: { label: "Disputa Ganha", valHtml: formatBRL(disputaGanha), valRaw: disputaGanha, clickable: true }
+  };
+
+  _lastOverviewBlocksCtx = { summaryRows, orders, blockDefs, notesList, isNoteJuros, negReturns, lossOrders, trafegoMap, prejuizoPlatMap, lucroLiqFinal, margemLiqFinal, totalFat };
+
+  const prefs = getOverviewBlockPrefs();
+  const hiddenSet = new Set(prefs.hidden);
+  const visibleKeys = prefs.order.filter(k => blockDefs[k] && !hiddenSet.has(k));
+
+  kpisEl.innerHTML = visibleKeys.map(k => {
+    const b = blockDefs[k];
+    const isActive = _overviewActiveSpotlight === k;
+    return `
+      <div class="kpi-card${isActive ? " kpi-card-active" : ""}" draggable="true" data-ov-block="${k}"
+        style="cursor:${b.clickable ? "pointer" : "grab"};${isActive ? "outline:2px solid #60a5fa;transform:translateY(-2px)" : ""}"
+        title="${b.clickable ? "Clique para detalhar / editar · Arraste para reordenar" : "Arraste para reordenar"}">
+        <div class="kpi-label">${b.label}</div>
+        <div class="kpi-value">${b.valHtml}</div>
+      </div>
+    `;
+  }).join("");
+
+  // Menu de exibir/ocultar blocos
+  const menu = document.getElementById("overview-blocks-menu");
+  if (menu) {
+    menu.innerHTML = `
+      <div class="col-picker-title">Exibir / Ocultar Blocos</div>
+      <div class="col-picker-list">
+        ${prefs.order.map(k => {
+          const b = blockDefs[k];
+          if (!b) return "";
+          return `<label><input type="checkbox" data-ov-toggle-block="${k}" ${!hiddenSet.has(k) ? "checked" : ""} /> <span>${b.label}</span></label>`;
+        }).join("")}
+      </div>
+      <div style="display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0">
+        <button type="button" id="btn-ov-blocks-all" class="btn btn-secondary btn-sm" style="flex:1">Mostrar Todos</button>
+      </div>
+    `;
+  }
+
+  renderOverviewSpotlightPanel();
+}
+
+function renderOverviewSpotlightPanel() {
+  const spotEl = document.getElementById("overview-spotlight-panel");
+  if (!spotEl || !_lastOverviewBlocksCtx) return;
+  const ctx = _lastOverviewBlocksCtx;
+  const key = _overviewActiveSpotlight;
+
+  if (!key || !ctx.blockDefs[key]) {
+    // Padrao: Lucro Liquido + Margem Liquida em um unico bloco destaque
+    const isNeg = ctx.lucroLiqFinal < 0;
+    spotEl.innerHTML = `
+      <div class="kpi-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;padding:22px 28px">
+        <div>
+          <div class="kpi-label" style="font-size:15px;margin-bottom:4px">Lucro Líquido Final</div>
+          <div class="${isNeg ? "num-neg" : ""}" style="font-size:34px;font-weight:800;line-height:1.1">${formatBRL(ctx.lucroLiqFinal)}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="kpi-label" style="font-size:15px;margin-bottom:4px">Margem Líquida</div>
+          <div style="font-size:30px;font-weight:800"><span class="margin-badge ${getMarginColorClass(ctx.margemLiqFinal)}" style="font-size:26px">${formatPct(ctx.margemLiqFinal)}</span></div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const def = ctx.blockDefs[key];
+  let rightHtml = "";
+
+  if (key === "trafego" || key === "prejuizo") {
+    const isTraf = key === "trafego";
+    const storagePrefix = isTraf ? "jbc_ov_trafego_v1" : "jbc_ov_prejuizo_v1";
+    const mapObj = isTraf ? ctx.trafegoMap : ctx.prejuizoPlatMap;
+    const plats = (state.platforms || []).map(p => p.name);
+    const rowsHtml = plats.map(pName => {
+      const val = Number(mapObj[pName] || 0);
+      return `
+        <tr>
+          <td style="text-align:left;font-weight:600">${pName}</td>
+          <td style="width:170px">
+            <input type="text" class="inline-edit num-input" data-manual-plat-prefix="${storagePrefix}" data-manual-plat-name="${pName}" value="${formatBRL(val)}" style="width:140px;text-align:right" />
+          </td>
+        </tr>
+      `;
+    }).join("");
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px">
+        <div class="table-scroll" style="max-height:290px;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th style="text-align:left">Plataforma</th><th style="text-align:right">${isTraf ? "Tráfego Investido (R$)" : "Prejuízo por Plataforma (R$)"}</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else {
+    let items = [];
+    const notes = ctx.notesList || [];
+    if (key === "desp_fixa") {
+      const nf = notes.filter(n => { const nm = normalizeHeader(n.marcador || ""); return nm.includes("despesafixa") || nm.includes("gastofixo") || nm.includes("imposto"); });
+      items = nf.length ? nf.map(n => ({ data: n.data || "-", desc: n.descricao || "Despesa Fixa", plat: n.plataforma || "-", valor: n.valor })) : DEFAULT_DESPESAS_FIXAS.map(d => ({ data: "Fixo", desc: d.nome, plat: "-", valor: d.valor }));
+    } else if (key === "desp_pontual") {
+      items = notes.filter(n => { const nm = normalizeHeader(n.marcador || ""); return nm.includes("gastopontual") || nm.includes("despesapontual") || nm.includes("uber"); }).map(n => ({ data: n.data || "-", desc: n.descricao || "Despesa Pontual", plat: n.plataforma || "-", valor: n.valor }));
+    } else if (key === "ret_fabrica") {
+      items = notes.filter(n => normalizeHeader(n.marcador || "").includes("retiradafabrica")).map(n => ({ data: n.data || "-", desc: n.descricao || "Retirada Fábrica", plat: n.plataforma || "-", valor: n.valor }));
+    } else if (key === "entrega_local") {
+      items = notes.filter(n => normalizeHeader(n.marcador || "").includes("entregalocal")).map(n => ({ data: n.data || "-", desc: n.descricao || "Entrega Local", plat: n.plataforma || "-", valor: n.valor }));
+    } else if (key === "m10_avulso") {
+      items = (state.m10Avulsos || []).map(x => ({ data: x.data || "-", desc: `Rastreio: ${x.rastreio || "-"}`, plat: x.canal || "M10 Avulso", valor: Number(x.total) || 0 }));
+    } else if (key === "juros") {
+      items = notes.filter(ctx.isNoteJuros).map(n => ({ data: n.data || "-", desc: n.descricao || "Juros", plat: n.plataforma || "-", valor: n.valor }));
+    } else if (key === "cancelamento") {
+      items = ctx.negReturns || [];
+    } else if (key === "lucro_negativo") {
+      items = (ctx.lossOrders || []).map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.lucroLiq }));
+    } else if (key === "disputa_ganha") {
+      items = (ctx.orders || []).filter(o => String(o.situacao || "").toLowerCase().includes("disputa ganha")).map(o => ({ data: o.pedido, desc: o.produto || "-", plat: o.marketplace || "-", valor: o.recebido }));
+    }
+    rightHtml = `
+      <div class="table-card" style="margin:0;flex:1;min-width:300px">
+        <div class="table-scroll" style="max-height:290px;overflow-y:auto">
+          <table class="orders-table">
+            <thead><tr><th>Data / Pedido</th><th style="text-align:left">Descrição / Nome</th><th>Plataforma</th><th>Valor</th></tr></thead>
+            <tbody>
+              ${items.length ? items.map(it => `<tr><td style="white-space:nowrap">${it.data}</td><td style="text-align:left">${it.desc}</td><td>${it.plat}</td><td class="${Number(it.valor) < 0 ? "num-neg" : ""}">${formatBRL(it.valor)}</td></tr>`).join("") : `<tr><td colspan="4" class="empty-cell">Nenhum lançamento encontrado.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  spotEl.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
+      <div class="kpi-card" style="min-width:260px;flex:0 0 280px;display:flex;flex-direction:column;justify-content:center;padding:22px 24px;position:relative">
+        <button type="button" id="btn-close-spotlight" class="btn btn-secondary btn-sm" style="position:absolute;top:12px;right:12px;padding:3px 8px;font-size:11px">✕</button>
+        <div class="kpi-label" style="font-size:16px;margin-bottom:8px">${def.label}</div>
+        <div style="font-size:32px;font-weight:800;line-height:1.1">${def.valHtml}</div>
+      </div>
+      ${rightHtml}
+    </div>
+  `;
+}
+
+// Eventos dos blocos KPI (clique, arrastar, menu ocultar/exibir e edicao de Trafego/Prejuizo)
+document.getElementById("overview-kpis")?.addEventListener("click", e => {
+  const card = e.target.closest("[data-ov-block]");
+  if (!card || !_lastOverviewBlocksCtx) return;
+  const k = card.dataset.ovBlock;
+  if (!_lastOverviewBlocksCtx.blockDefs[k]?.clickable) return;
+  _overviewActiveSpotlight = (_overviewActiveSpotlight === k) ? null : k;
+  renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
+});
+
+document.getElementById("overview-kpis")?.addEventListener("dragstart", e => {
+  const card = e.target.closest("[data-ov-block]");
+  if (!card) return;
+  _overviewDragBlockKey = card.dataset.ovBlock;
+  card.style.opacity = "0.5";
+});
+
+document.getElementById("overview-kpis")?.addEventListener("dragend", e => {
+  const card = e.target.closest("[data-ov-block]");
+  if (card) card.style.opacity = "";
+  _overviewDragBlockKey = null;
+});
+
+document.getElementById("overview-kpis")?.addEventListener("dragover", e => {
+  if (_overviewDragBlockKey) e.preventDefault();
+});
+
+document.getElementById("overview-kpis")?.addEventListener("drop", e => {
+  e.preventDefault();
+  const target = e.target.closest("[data-ov-block]");
+  if (!target || !_overviewDragBlockKey || target.dataset.ovBlock === _overviewDragBlockKey) return;
+  const prefs = getOverviewBlockPrefs();
+  const fromIdx = prefs.order.indexOf(_overviewDragBlockKey);
+  const toIdx = prefs.order.indexOf(target.dataset.ovBlock);
+  if (fromIdx !== -1 && toIdx !== -1) {
+    prefs.order.splice(fromIdx, 1);
+    prefs.order.splice(toIdx, 0, _overviewDragBlockKey);
+    try { localStorage.setItem("jbc_ov_blocks_order_v1", JSON.stringify(prefs.order)); } catch (_) {}
+    if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
+  }
+});
+
+document.getElementById("btn-overview-blocks")?.addEventListener("click", e => {
+  e.stopPropagation();
+  const menu = document.getElementById("overview-blocks-menu");
+  if (menu) menu.hidden = !menu.hidden;
+});
+
+document.getElementById("overview-blocks-menu")?.addEventListener("change", e => {
+  const cb = e.target.closest("input[data-ov-toggle-block]");
+  if (!cb) return;
+  const prefs = getOverviewBlockPrefs();
+  const set = new Set(prefs.hidden);
+  if (cb.checked) set.delete(cb.dataset.ovToggleBlock);
+  else set.add(cb.dataset.ovToggleBlock);
+  try { localStorage.setItem("jbc_ov_blocks_hidden_v1", JSON.stringify(Array.from(set))); } catch (_) {}
+  if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
+});
+
+document.getElementById("overview-blocks-menu")?.addEventListener("click", e => {
+  if (e.target.id === "btn-ov-blocks-all") {
+    try { localStorage.setItem("jbc_ov_blocks_hidden_v1", "[]"); } catch (_) {}
+    if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
+  }
+});
+
+document.addEventListener("click", e => {
+  const menu = document.getElementById("overview-blocks-menu");
+  const btn = document.getElementById("btn-overview-blocks");
+  if (menu && !menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true;
+  if (e.target.id === "btn-close-spotlight") {
+    _overviewActiveSpotlight = null;
+    if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
+  }
+});
+
+document.getElementById("overview-spotlight-panel")?.addEventListener("change", e => {
+  const inp = e.target.closest("input[data-manual-plat-prefix]");
+  if (!inp) return;
+  const prefix = inp.dataset.manualPlatPrefix;
+  const plat = inp.dataset.manualPlatName;
+  const val = parseNumber(inp.value);
+  const mapObj = getManualPlatMap(prefix);
+  mapObj[plat] = val;
+  saveManualPlatMap(prefix, mapObj);
+  inp.value = formatBRL(val);
+  if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
 });
 
 // Modo Noturno (toggle nas configuracoes)
