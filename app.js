@@ -5920,6 +5920,34 @@ function renderOverviewAbcCurve(skuList) {
   if (el) el.addEventListener(el.type === "text" ? "input" : "change", () => renderOverviewAbcCurve());
 });
 
+// Menu de configuracoes (engrenagem) e atalhos [data-open-tab]
+document.getElementById("btn-settings-menu")?.addEventListener("click", e => {
+  e.stopPropagation();
+  const menu = document.getElementById("settings-menu");
+  if (menu) menu.hidden = !menu.hidden;
+});
+
+document.addEventListener("click", e => {
+  const menu = document.getElementById("settings-menu");
+  const btn = document.getElementById("btn-settings-menu");
+  if (menu && !menu.hidden && !menu.contains(e.target) && e.target !== btn) {
+    menu.hidden = true;
+  }
+  const openTabBtn = e.target.closest("[data-open-tab]");
+  if (openTabBtn) {
+    const target = openTabBtn.dataset.openTab;
+    if (menu) menu.hidden = true;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    const panel = document.getElementById(`tab-${target}`);
+    if (panel) panel.classList.add("active");
+    if (target === "logs" && btn) btn.classList.add("active");
+    if (target === "config" && btn) btn.classList.add("active");
+    if (target === "logs" && typeof loadLogsFromSheet === "function") loadLogsFromSheet();
+    if (target === "compare" && typeof renderCompareTab === "function") renderCompareTab();
+  }
+});
+
 const savedMonth = localStorage.getItem("jbc_active_month");
 if (savedMonth && MONTH_MAP[savedMonth]) {
   state.activeMonth = savedMonth;

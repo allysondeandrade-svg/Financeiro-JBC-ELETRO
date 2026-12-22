@@ -45,13 +45,15 @@
       <nav class="nav-tabs" aria-label="Navegação principal">
         <button class="tab-btn active" data-tab="dashboard">Marketplaces</button>
         <button class="tab-btn" data-tab="overview">Resumo Geral</button>
-        <button class="tab-btn" data-tab="compare">Comparar Meses</button>
-        <button class="tab-btn" data-tab="import">Importar Planilhas</button>
-        <button class="tab-btn" data-tab="orders">Pedidos (<span id="orders-count">0</span>)</button>
         <button class="tab-btn" data-tab="returns">Devoluções (<span id="returns-count">0</span>)</button>
         <button class="tab-btn" data-tab="checklist">Checklist</button>
-        <button class="tab-btn" data-tab="logs">Registros</button>
-        <button class="tab-btn" data-tab="config">Usuários &amp; Plataformas</button>
+        <div class="settings-menu-wrap" id="settings-menu-wrap">
+          <button type="button" id="btn-settings-menu" class="tab-btn tab-btn-icon" title="Configurações" aria-label="Configurações">⚙</button>
+          <div class="settings-menu" id="settings-menu" hidden>
+            <button type="button" class="settings-menu-item" data-open-tab="logs">Registros</button>
+            <button type="button" class="settings-menu-item" data-open-tab="config">Usuários &amp; Plataformas</button>
+          </div>
+        </div>
       </nav>
     </div>
   </header>
@@ -114,6 +116,7 @@
           Visão estratégica consolidada de todas as plataformas, entregas, usuários e produtos
         </div>
         <div class="toolbar-actions">
+          <button class="btn btn-secondary" data-open-tab="compare" type="button">Comparar Meses</button>
           <button id="btn-overview-sync" class="btn btn-primary" type="button">Sincronizar Planilha</button>
         </div>
       </div>
@@ -873,6 +876,6 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222e"></script>
+  <script src="app.js?v=20261222f"></script>
 </body>
 </html>
