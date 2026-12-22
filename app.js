@@ -3229,8 +3229,7 @@ function renderOverviewPage() {
   const activePlatforms = summaryRows.filter(r => r.faturamento > 0);
   if (chartInstances.platforms) { chartInstances.platforms.destroy(); chartInstances.platforms = null; }
   const cPlatEl = document.getElementById("chart-platforms");
-  if (cPlatEl) {
-    chartInstances.platforms = new Chart(cPlatEl, {
+  if (cPlatEl) chartInstances.platforms = new Chart(cPlatEl, {
     type: "doughnut",
     data: {
       labels: activePlatforms.map(r => r.name),
