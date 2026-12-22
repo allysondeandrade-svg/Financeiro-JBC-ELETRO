@@ -5317,6 +5317,7 @@ function renderHomeColumnMenu() {
       <button type="button" id="btn-home-cols-all" class="btn btn-secondary" style="flex:1;padding:5px 8px;font-size:11.5px">Marcar Todas</button>
       <button type="button" id="btn-home-cols-save-tpl" class="btn btn-primary" style="flex:1;padding:5px 8px;font-size:11.5px">Salvar Modelo</button>
     </div>
+    <button type="button" id="btn-home-cols-reset" class="btn btn-secondary" style="width:100%;margin-top:6px;padding:5px 8px;font-size:11.5px">Resetar Colunas</button>
   `;
 }
 
@@ -5324,6 +5325,27 @@ document.getElementById("home-col-menu")?.addEventListener("click", e => {
   if (e.target.id === "btn-home-cols-all") {
     state.hiddenHomeCols = [];
     try { localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify([])); } catch {}
+    renderHomeColumnMenu();
+    refreshUI();
+  } else if (e.target.id === "btn-home-cols-reset") {
+    try {
+      const tpl = JSON.parse(localStorage.getItem("jbc_home_col_template_v1") || "null");
+      if (tpl && Array.isArray(tpl.order) && Array.isArray(tpl.hidden)) {
+        state.columnOrder = tpl.order;
+        state.hiddenHomeCols = tpl.hidden;
+        localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify(state.hiddenHomeCols));
+      } else {
+        state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+        state.hiddenHomeCols = [];
+        localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify([]));
+      }
+    } catch {
+      state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+      state.hiddenHomeCols = [];
+    }
+    state.sortKey = null;
+    state.sortDir = null;
+    saveToLocalStorage();
     renderHomeColumnMenu();
     refreshUI();
   } else if (e.target.id === "btn-home-cols-save-tpl") {
