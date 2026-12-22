@@ -17,8 +17,7 @@ const DEFAULT_PLATFORMS = [
   { name: "Amazon JBC", user: "Allyson", bg: "#424242", color: "#ffffff" },
   { name: "Amazon Allyson", user: "Allyson", bg: "#1a1446", color: "#ffffff" },
   { name: "Amazon Jeremias", user: "Jeremias", bg: "#1a1a1a", color: "#ffffff" },
-  { name: "Magalu JBC", user: "Allyson", bg: "#0099ff", color: "#ffffff" },
-  { name: "Magalu Jeremias", user: "Jeremias", bg: "#3b82f6", color: "#ffffff" }
+  { name: "TikTok JBC", user: "Allyson", bg: "#010101", color: "#ffffff" }
 ];
 
 // Dados iniciais de demonstracao (iguais a foto de referencia)
@@ -35,8 +34,7 @@ const DEMO_SUMMARY = [
   { name: "Amazon JBC", faturamento: 39709.79, descontos: 723.62, recebido: 28785.04, lucroBruto: 4739.67, comissao: 1184.92, lucroLiq: 3554.75, qtd: 113 },
   { name: "Amazon Allyson", faturamento: 8265.0, descontos: 294.57, recebido: 5666.64, lucroBruto: 656.07, comissao: 164.02, lucroLiq: 492.05, qtd: 46 },
   { name: "Amazon Jeremias", faturamento: 34812.59, descontos: 518.7, recebido: 23630.3, lucroBruto: 4260.38, comissao: 1065.09, lucroLiq: 3195.28, qtd: 81 },
-  { name: "Magalu JBC", faturamento: 10142.29, descontos: 140.88, recebido: 6266.32, lucroBruto: 478.37, comissao: 119.59, lucroLiq: 358.78, qtd: 22 },
-  { name: "Magalu Jeremias", faturamento: 7774.48, descontos: 115.27, recebido: 4657.86, lucroBruto: -51.81, comissao: -12.95, lucroLiq: -38.86, qtd: 18 }
+  { name: "TikTok JBC", faturamento: 0, descontos: 0, recebido: 0, lucroBruto: 0, comissao: 0, lucroLiq: 0, qtd: 0 }
 ];
 
 const DEFAULT_COLUMNS = [
@@ -3295,8 +3293,7 @@ const DEFAULT_M10_TRAFEGO = [
   { name: "Amazon JBC", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
   { name: "Amazon Allyson", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
   { name: "Amazon Jeremias", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
-  { name: "Magalu JBC", pedidos: 0, m10: 0, trafego: 0, prej: 0 },
-  { name: "Magalu Jeremias", pedidos: 0, m10: 0, trafego: 0, prej: 0 }
+  { name: "TikTok JBC", pedidos: 0, m10: 0, trafego: 0, prej: 0 }
 ];
 
 const DISPUTE_REASONS = [
@@ -5684,7 +5681,7 @@ const DELIVERY_CHART_PALETTE = [
 
 function getDeliveryChartColor(label) {
   const s = normalizeHeader(label || "");
-  if (s.includes("full") || s.includes("fba")) return "#2563eb"; // Azul
+  if (s.includes("full") || s.includes("fulfill") || s.includes("fufill") || s.includes("fba")) return "#2563eb"; // Azul
   if (s.includes("flex") || s.includes("entregadireta")) return "#16a34a"; // Verde
   if (s.includes("mercadoenvios") || s.includes("agencia") || s.includes("shopee") || s.includes("dba") || s.includes("imile")) return "#f97316"; // Laranja
   return "#9333ea"; // Roxo (Outros)
@@ -5741,7 +5738,7 @@ function getPlatformFamily(marketplaceName) {
   if (s.includes("shopee")) return "Shopee";
   if (s.includes("mercado livre")) return "Mercado Livre";
   if (s.includes("amazon")) return "Amazon";
-  if (s.includes("magalu")) return "Magalu";
+  if (s.includes("tiktok")) return "TikTok";
   if (s.includes("facebook")) return "Facebook";
   return marketplaceName || "Outros";
 }
@@ -5761,7 +5758,7 @@ function renderSummaryDeliveryGroupCharts(orders) {
     families[fam][ent] = (families[fam][ent] || 0) + 1;
   });
 
-  const orderPref = ["Shopee", "Mercado Livre", "Amazon", "Magalu", "Facebook"];
+  const orderPref = ["Shopee", "Mercado Livre", "Amazon", "TikTok", "Facebook"];
   const famKeys = Object.keys(families).sort((a, b) => {
     const ia = orderPref.indexOf(a);
     const ib = orderPref.indexOf(b);
@@ -5792,7 +5789,7 @@ function renderSummaryDeliveryGroupCharts(orders) {
         labels: entries.map(([k, v]) => `${k} (${((v / total) * 100).toFixed(1).replace(".", ",")}%)`),
         datasets: [{
           data: entries.map(e => e[1]),
-          backgroundColor: entries.map((_, i) => DELIVERY_CHART_PALETTE[i % DELIVERY_CHART_PALETTE.length]),
+          backgroundColor: entries.map(([k]) => getDeliveryChartColor(k)),
           borderWidth: 2,
           borderColor: "#ffffff"
         }]
@@ -5931,6 +5928,14 @@ if (savedMonth && MONTH_MAP[savedMonth]) {
 }
 populateMarketplaceFilter();
 loadFromLocalStorage();
+// Migracao automatica: remove Magalu e garante TikTok JBC
+if (Array.isArray(state.platforms) && state.platforms.some(p => /magalu/i.test(p.name))) {
+  state.platforms = state.platforms.filter(p => !/magalu/i.test(p.name));
+  if (!state.platforms.some(p => /tiktok/i.test(p.name))) {
+    state.platforms.push({ name: "TikTok JBC", user: "Allyson", bg: "#010101", color: "#ffffff" });
+  }
+  saveToLocalStorage();
+}
 renderSkuDatalist();
 refreshUI();
 renderReturnsPage();
