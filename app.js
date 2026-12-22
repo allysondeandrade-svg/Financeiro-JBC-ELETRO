@@ -1902,12 +1902,15 @@ function refreshUI() {
   const ordCountEl = document.getElementById("orders-count");
   if (ordCountEl) ordCountEl.textContent = state.processedOrders.length;
   const pill = document.getElementById("data-source-pill");
+  const ovPill = document.getElementById("overview-source-pill");
 
   if (state.usingDemo) {
-    pill.innerHTML = `Exibindo <strong>dados de demonstração</strong> — importe suas planilhas na aba <strong>Importar Planilhas</strong>`;
+    if (pill) pill.innerHTML = `Exibindo <strong>dados de demonstração</strong>`;
+    if (ovPill) ovPill.innerHTML = `Visão estratégica consolidada — <strong>dados de demonstração</strong>`;
     renderMarketplacesTable(getDemoSummaryRows());
   } else {
-    pill.innerHTML = `Exibindo <strong>${state.processedOrders.length} pedidos processados</strong> das suas planilhas`;
+    if (pill) pill.innerHTML = `Exibindo <strong>${state.processedOrders.length} pedidos processados</strong> das suas planilhas`;
+    if (ovPill) ovPill.innerHTML = `Total de <strong>${state.processedOrders.length} pedidos</strong> processados no mês <strong>${state.activeMonth || "Dez26"}</strong>`;
     renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
   }
   populateMarketplaceFilter();
