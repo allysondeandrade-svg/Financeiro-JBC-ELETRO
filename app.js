@@ -3093,6 +3093,10 @@ function renderOverviewPage() {
   const margemGeral = totalFat > 0 ? totalLucroL / totalFat : 0;
   const ticketMedio = totalQtd > 0 ? totalFat / totalQtd : 0;
   const lossOrders = orders.filter(o => o.lucroBruto < 0 || o.lucroLiq < 0).length;
+  const rates = computeGlobalRates(orders);
+  const extraPricingTotal = (rates.imposto || 0) + (rates.entregaLocal || 0) + (rates.retiradaFabrica || 0) + (rates.jurosTotal || 0);
+  const taxaExtraPrecificacao = rates.fatEfetivado > 0 ? (extraPricingTotal / rates.fatEfetivado) : 0;
+  const taxaExtraTip = `Imposto (${formatBRL(rates.imposto || 0)}) + Logística (${formatBRL((rates.entregaLocal || 0) + (rates.retiradaFabrica || 0))}) + Juros (${formatBRL(rates.jurosTotal || 0)}) ÷ Fat. Efetivado (${formatBRL(rates.fatEfetivado || 0)})`;
 
   kpisEl.innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Faturamento Total</div><div class="kpi-value">${formatBRL(totalFat)}</div></div>
@@ -3101,6 +3105,7 @@ function renderOverviewPage() {
     <div class="kpi-card"><div class="kpi-label">Margem Geral</div><div class="kpi-value"><span class="margin-badge ${getMarginColorClass(margemGeral)}">${formatPct(margemGeral)}</span></div></div>
     <div class="kpi-card"><div class="kpi-label">Ticket Médio</div><div class="kpi-value">${formatBRL(ticketMedio)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Unidades / Prejuízos</div><div class="kpi-value">${totalQtd} <span style="font-size:13px" class="${lossOrders > 0 ? "num-neg" : "muted"}">(${lossOrders} prej.)</span></div></div>
+    <div class="kpi-card" title="${taxaExtraTip}"><div class="kpi-label">Taxa Extra Precificação</div><div class="kpi-value" style="color:#2563eb">${formatPct(taxaExtraPrecificacao)}</div></div>
   `;
 
   // Mapa de usuario responsavel por plataforma
