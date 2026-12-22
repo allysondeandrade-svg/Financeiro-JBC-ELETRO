@@ -3198,9 +3198,9 @@ function renderOverviewPage() {
 
   const funkoByUser = {
     allyson: "funko-allyson.png?v=2",
-    izabela: "funko-izabela.png?v=2",
+    izabela: "funko-johnathan.png?v=2",
     jeremias: "funko-jeremias.png?v=2",
-    johnathan: "funko-johnathan.png?v=2"
+    johnathan: "funko-izabela.png?v=2"
   };
 
   const userOrder = ["allyson", "izabela", "jeremias", "johnathan"];
@@ -3227,15 +3227,18 @@ function renderOverviewPage() {
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
               <strong style="font-size:16px">${u.user}</strong>
-              <span class="muted" style="font-size:12px">${u.qtd} un${u.negCount > 0 ? ` · <span class="num-neg">${u.negCount} neg.</span>` : ""}</span>
+              <span class="muted" style="font-size:12px">${u.qtd} un</span>
             </div>
             <div style="margin-bottom:6px">
               <div style="font-size:21px;font-weight:800;color:${u.comissaoFinal < 0 ? "#f87171" : "#4ade80"}" title="Comissão (25%)${u.devAntDesc > 0 ? ` — já descontado ${formatBRL(u.devAntDesc)} de devoluções do mês anterior` : ""}">${formatBRL(u.comissaoFinal)}</div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:600">
-              <span style="color:var(--text)" title="Faturamento">${formatBRL(u.fat)}</span>
-              <span class="${u.lucro < 0 ? "num-neg" : ""}" style="${u.lucro < 0 ? "" : "color:var(--text)"}" title="Lucro Líquido">${formatBRL(u.lucro)}</span>
-              <span class="margin-badge ${getMarginColorClass(m)}" style="font-size:13px;padding:0;background:transparent" title="Margem">${formatPct(m)}</span>
+            <div style="display:flex;flex-direction:column;gap:3px;font-size:13.5px">
+              <span style="color:inherit">Faturamento: <strong>${formatBRL(u.fat)}</strong></span>
+              <span style="color:inherit">Lucro: <strong class="${u.lucro < 0 ? "num-neg" : ""}">${formatBRL(u.lucro)}</strong></span>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:1px">
+                <span class="margin-badge ${getMarginColorClass(m)}" style="font-size:13.5px;font-weight:700;padding:0;background:transparent">${formatPct(m)}</span>
+                ${u.negCount > 0 ? `<span class="num-neg" style="font-size:12.5px">(${u.negCount} neg.)</span>` : ""}
+              </div>
             </div>
           </div>
         </div>
