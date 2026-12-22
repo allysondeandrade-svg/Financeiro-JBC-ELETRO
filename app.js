@@ -3173,11 +3173,20 @@ function renderOverviewPage() {
     if (impact > 0) prevRetDiscByUser[u] = (prevRetDiscByUser[u] || 0) + (impact * 0.25);
   });
 
+  // Conta pedidos com lucro negativo por usuario
+  const negCountByUser = {};
+  (orders || []).forEach(o => {
+    if (o.lucroBruto < 0 || o.lucroLiq < 0) {
+      const u = userByPlatform[o.marketplace] || "Sem responsável";
+      negCountByUser[u] = (negCountByUser[u] || 0) + 1;
+    }
+  });
+
   // Desempenho por Usuario Responsavel (Cards com Funko Pop + Comissao - 25% dev. mes anterior)
   const byUser = {};
   summaryRows.forEach(r => {
     const u = userByPlatform[r.name] || "Sem responsável";
-    if (!byUser[u]) byUser[u] = { user: u, fat: 0, comissao: 0, lucro: 0, qtd: 0, devAntDesc: prevRetDiscByUser[u] || 0 };
+    if (!byUser[u]) byUser[u] = { user: u, fat: 0, comissao: 0, lucro: 0, qtd: 0, negCount: negCountByUser[u] || 0, devAntDesc: prevRetDiscByUser[u] || 0 };
     byUser[u].fat += r.faturamento;
     byUser[u].comissao += Number(r.comissao || 0);
     byUser[u].lucro += r.lucroLiq;
@@ -3216,18 +3225,17 @@ function renderOverviewPage() {
         <div class="kpi-card" style="display:flex;align-items:center;gap:14px;padding:16px 18px">
           ${avatarHtml}
           <div style="flex:1;min-width:0">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
               <strong style="font-size:16px">${u.user}</strong>
-              <span class="muted" style="font-size:12px">${u.qtd} un</span>
+              <span class="muted" style="font-size:12px">${u.qtd} un${u.negCount > 0 ? ` · <span class="num-neg">${u.negCount} neg.</span>` : ""}</span>
             </div>
             <div style="margin-bottom:6px">
-              <div class="muted" style="font-size:11px">Comissão (25%)${u.devAntDesc > 0 ? ` · <span style="color:#f87171">-${formatBRL(u.devAntDesc)} dev. mês ant.</span>` : ""}</div>
-              <div style="font-size:20px;font-weight:800;color:${u.comissaoFinal < 0 ? "#f87171" : "#4ade80"}">${formatBRL(u.comissaoFinal)}</div>
+              <div style="font-size:21px;font-weight:800;color:${u.comissaoFinal < 0 ? "#f87171" : "#4ade80"}" title="Comissão (25%)${u.devAntDesc > 0 ? ` — já descontado ${formatBRL(u.devAntDesc)} de devoluções do mês anterior` : ""}">${formatBRL(u.comissaoFinal)}</div>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;align-items:center">
-              <span class="muted">Fat.: <strong style="color:inherit">${formatBRL(u.fat)}</strong></span>
-              <span class="muted">Lucro: <strong class="${u.lucro < 0 ? "num-neg" : ""}">${formatBRL(u.lucro)}</strong></span>
-              <span class="margin-badge ${getMarginColorClass(m)}">${formatPct(m)}</span>
+            <div style="display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:600">
+              <span style="color:var(--text)" title="Faturamento">${formatBRL(u.fat)}</span>
+              <span class="${u.lucro < 0 ? "num-neg" : ""}" style="${u.lucro < 0 ? "" : "color:var(--text)"}" title="Lucro Líquido">${formatBRL(u.lucro)}</span>
+              <span class="margin-badge ${getMarginColorClass(m)}" style="font-size:13px;padding:0;background:transparent" title="Margem">${formatPct(m)}</span>
             </div>
           </div>
         </div>
