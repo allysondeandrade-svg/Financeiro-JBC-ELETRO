@@ -4539,6 +4539,37 @@ function renderReturnsPage() {
       </div>
     ` : "";
   }
+
+  // Tabela Disputas / Motivos populada dinamicamente a partir das Devolucoes
+  const dispTbl = document.getElementById("table-disputas");
+  if (dispTbl) {
+    const byReason = {};
+    enriched.forEach(r => {
+      const key = (r.motivo && r.motivo !== "-") ? r.motivo : (r.status || "Sem motivo informado");
+      if (!byReason[key]) byReason[key] = { motivo: key, valor: 0, qtd: 0 };
+      byReason[key].valor += Number(r.valorFinal || 0);
+      byReason[key].qtd += 1;
+    });
+    const reasonRows = Object.values(byReason).sort((a, b) => b.qtd - a.qtd);
+    const totVal = reasonRows.reduce((s, x) => s + x.valor, 0);
+    const totQtd = reasonRows.reduce((s, x) => s + x.qtd, 0);
+    dispTbl.innerHTML = `
+      <thead>
+        <tr><th colspan="3" class="exec-th-red">DISPUTAS / MOTIVOS DE DEVOLUÇÃO</th></tr>
+        <tr><th class="exec-th-red-sub" style="text-align:left">Motivo</th><th class="exec-th-red-sub">Valor</th><th class="exec-th-red-sub">Qtd</th></tr>
+      </thead>
+      <tbody>
+        ${reasonRows.length ? reasonRows.map(x => `
+          <tr>
+            <td style="text-align:left">${x.motivo}</td>
+            <td class="${x.valor < 0 ? "num-neg" : ""}"><strong>${formatBRL(x.valor)}</strong></td>
+            <td>${x.qtd}</td>
+          </tr>
+        `).join("") : `<tr><td colspan="3" class="empty-cell">Nenhuma devolução registrada.</td></tr>`}
+        ${reasonRows.length ? `<tr class="exec-highlight"><td style="text-align:left"><strong>TOTAL</strong></td><td class="${totVal < 0 ? "num-neg" : ""}"><strong>${formatBRL(totVal)}</strong></td><td><strong>${totQtd}</strong></td></tr>` : ""}
+      </tbody>
+    `;
+  }
 }
 
 document.addEventListener("click", e => {
