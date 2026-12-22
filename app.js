@@ -329,7 +329,7 @@ function buildSummaryFromOrders(orders) {
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
     const taxPedido = (!isCanceled && !isFacebook && preco > 0) ? (preco * taxRate) : 0;
     const lbReal = Number(o.lucroBruto || 0) - taxPedido - custoLog - jurosPedido;
-    const comAjustada = lbReal < 0 ? lbReal : lbReal * 0.25;
+    const comAjustada = lbReal * 0.25;
     const llAjustado = lbReal - comAjustada;
 
     row.faturamento += preco;
@@ -2435,8 +2435,20 @@ function renderPlatformDetail() {
     <div class="kpi-card"><div class="kpi-label">Lucro Líquido</div><div class="kpi-value ${lucroL < 0 ? "num-neg" : ""}">${formatBRL(lucroL)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Margem Média</div><div class="kpi-value"><span class="margin-badge ${mClass}">${formatPct(margem)}</span></div></div>
     <div class="kpi-card"><div class="kpi-label">Unidades Vendidas</div><div class="kpi-value">${qtd}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Pedidos com Prejuízo</div><div class="kpi-value ${lossCount > 0 ? "num-neg" : ""}">${lossCount}</div></div>
+    <div class="kpi-card" id="kpi-card-loss" style="cursor:pointer" title="Clique para filtrar somente os pedidos com prejuízo"><div class="kpi-label">Pedidos com Prejuízo</div><div class="kpi-value ${lossCount > 0 ? "num-neg" : ""}">${lossCount}</div></div>
   `;
+  const lossCard = document.getElementById("kpi-card-loss");
+  if (lossCard) {
+    lossCard.addEventListener("click", () => {
+      const chk = document.getElementById("detail-filter-loss");
+      if (chk) {
+        chk.checked = !chk.checked;
+        chk.dispatchEvent(new Event("change"));
+        const tbl = document.getElementById("detail-orders-table") || chk;
+        tbl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
 
   // Insights: Produtos mais vendidos, Produtos com prejuizo, Por tipo de entrega
   const bySku = {};
@@ -2777,11 +2789,11 @@ function renderDetailOrdersTable(allOrders) {
         case "lucroBrReal":
           return `<td class="${lucroRealEst < 0 ? "num-neg" : ""}" title="Lucro Bruto (${formatBRL(o.lucroBruto)}) - Imposto (${formatBRL(taxVal)}) - Logística (${formatBRL(logVal)}) - Juros (${formatBRL(jurosVal)}) = ${formatBRL(lucroRealEst)}">${formatBRL(lucroRealEst)}</td>`;
         case "comissao": {
-          const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
+          const comReal = lucroRealEst * 0.25;
           return `<td class="${comReal < 0 ? "num-neg" : ""}">${formatBRL(comReal)}</td>`;
         }
         case "lucroLiq": {
-          const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
+          const comReal = lucroRealEst * 0.25;
           const liqReal = lucroRealEst - comReal;
           return `<td class="${liqReal < 0 ? "num-neg" : ""}">${formatBRL(liqReal)}</td>`;
         }
@@ -2834,7 +2846,7 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><code style="font-size:11.5px">${rast || "-"}</code></td>`;
         }
         case "margem": {
-          const comReal = lucroRealEst < 0 ? lucroRealEst : lucroRealEst * 0.25;
+          const comReal = lucroRealEst * 0.25;
           const liqReal = lucroRealEst - comReal;
           const margemReal = o.preco > 0 ? liqReal / o.preco : 0;
           return `<td><span class="margin-badge ${getMarginColorClass(margemReal)}">${formatPct(margemReal)}</span></td>`;
@@ -3178,7 +3190,7 @@ function renderOverviewPage() {
       labels: delEntries.length ? delEntries.map(([k]) => k) : ["Sem pedidos carregados"],
       datasets: [{
         data: delEntries.length ? delEntries.map(([, v]) => v) : [1],
-        backgroundColor: delEntries.length ? delEntries.map((_, i) => delPalette[i % delPalette.length]) : ["#e5e7eb"],
+        backgroundColor: delEntries.length ? delEntries.map(([k]) => getDeliveryChartColor(k)) : ["#e5e7eb"],
         borderWidth: 1
       }]
     },
@@ -5627,6 +5639,14 @@ const DELIVERY_CHART_PALETTE = [
   "#0d9488", "#eab308", "#ef4444", "#6366f1", "#64748b"
 ];
 
+function getDeliveryChartColor(label) {
+  const s = normalizeHeader(label || "");
+  if (s.includes("full") || s.includes("fba")) return "#2563eb"; // Azul
+  if (s.includes("flex") || s.includes("entregadireta")) return "#16a34a"; // Verde
+  if (s.includes("mercadoenvios") || s.includes("agencia") || s.includes("shopee") || s.includes("dba") || s.includes("imile")) return "#f97316"; // Laranja
+  return "#9333ea"; // Roxo (Outros)
+}
+
 function renderDetailDeliveryChart(orders) {
   const canvas = document.getElementById("chart-detail-delivery");
   if (!canvas || typeof Chart === "undefined") return;
@@ -5649,7 +5669,7 @@ function renderDetailDeliveryChart(orders) {
       labels: entries.map(([k, v]) => `${k} (${((v / total) * 100).toFixed(1).replace(".", ",")}%)`),
       datasets: [{
         data: entries.map(e => e[1]),
-        backgroundColor: entries.map((_, i) => DELIVERY_CHART_PALETTE[i % DELIVERY_CHART_PALETTE.length]),
+        backgroundColor: entries.map(([k]) => getDeliveryChartColor(k)),
         borderWidth: 2,
         borderColor: "#ffffff"
       }]
