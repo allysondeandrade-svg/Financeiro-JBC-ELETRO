@@ -1651,7 +1651,7 @@ function populateMarketplaceFilter() {
 // =========================================================
 // EXPORTACAO XLSX
 // =========================================================
-document.getElementById("btn-export-summary").addEventListener("click", () => {
+document.getElementById("btn-export-summary")?.addEventListener("click", () => {
   const rows = state.usingDemo ? DEMO_SUMMARY : buildSummaryFromOrders(state.processedOrders);
   const data = rows.map(r => ({
     Plataforma: r.name,
@@ -2159,15 +2159,29 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 
-document.getElementById("btn-reset-cols").addEventListener("click", () => {
-  state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+document.getElementById("btn-reset-cols")?.addEventListener("click", () => {
+  try {
+    const tpl = JSON.parse(localStorage.getItem("jbc_home_col_template_v1") || "null");
+    if (tpl && Array.isArray(tpl.order) && Array.isArray(tpl.hidden)) {
+      state.columnOrder = tpl.order;
+      state.hiddenHomeCols = tpl.hidden;
+      localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify(state.hiddenHomeCols));
+    } else {
+      state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+      state.hiddenHomeCols = [];
+      localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify([]));
+    }
+  } catch {
+    state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
+    state.hiddenHomeCols = [];
+  }
   state.sortKey = null;
   state.sortDir = null;
   saveToLocalStorage();
   refreshUI();
 });
 
-document.getElementById("btn-load-demo").addEventListener("click", () => {
+document.getElementById("btn-load-demo")?.addEventListener("click", () => {
   state.usingDemo = true;
   refreshUI();
 });
@@ -5292,14 +5306,40 @@ function renderHomeColumnMenu() {
   const menu = document.getElementById("home-col-menu");
   if (!menu) return;
   const hiddenSet = new Set(state.hiddenHomeCols || []);
-  menu.innerHTML = DEFAULT_COLUMNS.filter(c => c.key !== "name").map(c => {
+  const itemsHtml = DEFAULT_COLUMNS.filter(c => c.key !== "name").map(c => {
     const checked = !hiddenSet.has(c.key);
-    return `<label class="col-picker-item">
+    return `<label>
       <input type="checkbox" data-home-col="${c.key}" ${checked ? "checked" : ""} />
       <span>${c.label}</span>
     </label>`;
   }).join("");
+  menu.innerHTML = `
+    <div class="col-picker-title">Colunas Visíveis</div>
+    <div class="col-picker-list">${itemsHtml}</div>
+    <div style="display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0">
+      <button type="button" id="btn-home-cols-all" class="btn btn-secondary" style="flex:1;padding:5px 8px;font-size:11.5px">Marcar Todas</button>
+      <button type="button" id="btn-home-cols-save-tpl" class="btn btn-primary" style="flex:1;padding:5px 8px;font-size:11.5px">Salvar Modelo</button>
+    </div>
+  `;
 }
+
+document.getElementById("home-col-menu")?.addEventListener("click", e => {
+  if (e.target.id === "btn-home-cols-all") {
+    state.hiddenHomeCols = [];
+    try { localStorage.setItem("jbc_home_hidden_cols_v1", JSON.stringify([])); } catch {}
+    renderHomeColumnMenu();
+    refreshUI();
+  } else if (e.target.id === "btn-home-cols-save-tpl") {
+    const tpl = {
+      order: [...state.columnOrder],
+      hidden: [...(state.hiddenHomeCols || [])]
+    };
+    try { localStorage.setItem("jbc_home_col_template_v1", JSON.stringify(tpl)); } catch {}
+    const menu = document.getElementById("home-col-menu");
+    if (menu) menu.hidden = true;
+    showPopup("Modelo salvo", "O modelo atual de colunas foi salvo! Sempre que clicar em 'Resetar Colunas', ele voltará para este modelo.");
+  }
+});
 
 document.getElementById("btn-home-columns")?.addEventListener("click", e => {
   e.stopPropagation();

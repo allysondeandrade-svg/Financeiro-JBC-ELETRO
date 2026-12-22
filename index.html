@@ -61,28 +61,15 @@
     <!-- ABA 1: TELA INICIAL MARKETPLACES -->
     <section id="tab-dashboard" class="tab-panel active">
       <div class="toolbar">
-        <div class="status-pill" id="data-source-pill">
-          Exibindo dados de demonstração — importe suas planilhas na aba <strong>Importar Planilhas</strong>
-        </div>
+        <span class="legend-hint" style="margin:0">Dica: arraste os cabeçalhos para mudar a ordem das colunas ou clique para ordenar (maior/menor).</span>
         <div class="toolbar-actions">
           <button id="btn-jump-missing-sku" class="btn btn-warn" type="button" hidden>⚠ <span id="missing-sku-count">0</span> sem SKU</button>
+          <div class="col-picker-wrap">
+            <button type="button" class="btn btn-secondary" id="btn-home-columns">⚙ Colunas</button>
+            <div class="col-picker-menu" id="home-col-menu" hidden></div>
+          </div>
           <button id="btn-sync-orders-sheet" class="btn btn-primary" title="Carregar pedidos direto da planilha JBC_ELETRO_2027">Sincronizar Planilha</button>
-          <button id="btn-reset-cols" class="btn btn-secondary" title="Restaurar ordem padrão das colunas">Resetar Colunas</button>
-          <button id="btn-load-demo" class="btn btn-secondary" title="Restaurar números de exemplo">Dados Exemplo</button>
-          <button id="btn-export-summary" class="btn btn-secondary">Exportar Resumo (.xlsx)</button>
-        </div>
-      </div>
-
-      <div class="margin-legend" aria-label="Legenda de cores da Margem">
-        <span class="legend-pill margin-red">&lt; 5%: Vermelho</span>
-        <span class="legend-pill margin-orange">até 9,99%: Laranja</span>
-        <span class="legend-pill margin-yellow">até 11,99%: Amarelo</span>
-        <span class="legend-pill margin-green">até 19,99%: Verde</span>
-        <span class="legend-pill margin-blue">&ge; 20%: Azul</span>
-        <span class="legend-hint">Dica: arraste os cabeçalhos para mudar a ordem das colunas ou clique para ordenar (maior/menor).</span>
-        <div class="col-picker-wrap" style="margin-left:auto">
-          <button type="button" class="btn-outline" id="btn-home-columns">⚙ Colunas</button>
-          <div class="col-picker-menu" id="home-col-menu" hidden></div>
+          <button id="btn-reset-cols" class="btn btn-secondary" title="Restaurar modelo salvo ou ordem padrão das colunas">Resetar Colunas</button>
         </div>
       </div>
 
@@ -106,6 +93,17 @@
               </tr>
             </tfoot>
           </table>
+        </div>
+      </div>
+
+      <div class="margin-legend" aria-label="Legenda de cores da Margem" style="margin-top:14px;align-items:center">
+        <span class="legend-pill margin-red">&lt; 5%: Vermelho</span>
+        <span class="legend-pill margin-orange">até 9,99%: Laranja</span>
+        <span class="legend-pill margin-yellow">até 11,99%: Amarelo</span>
+        <span class="legend-pill margin-green">até 19,99%: Verde</span>
+        <span class="legend-pill margin-blue">&ge; 20%: Azul</span>
+        <div class="status-pill" id="data-source-pill" style="margin-left:auto">
+          Exibindo dados de demonstração — importe suas planilhas na aba <strong>Importar Planilhas</strong>
         </div>
       </div>
     </section>
@@ -876,6 +874,6 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261222c"></script>
+  <script src="app.js?v=20261222d"></script>
 </body>
 </html>

@@ -255,13 +255,13 @@ body {
 }
 
 .marketplaces-table .header-row th:hover {
-  background: #8f1d52;
+  background: #475569;
 }
 
 .marketplaces-table .header-row th.drag-over {
   outline: 2px dashed #ffffff;
   outline-offset: -3px;
-  background: #9d215b;
+  background: #334155;
 }
 
 .sort-icon {
