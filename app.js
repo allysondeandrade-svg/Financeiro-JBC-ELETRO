@@ -2799,7 +2799,10 @@ function renderDetailOrdersTable(allOrders) {
               ? `<div class="recebido-pop-row"><span>Envio Próprio (já no Rec.):</span><strong style="color:#60a5fa">-${formatBRL(epLbr.fretePago || epLbr.valor || 0)}</strong></div>`
               : "";
           const lbrPop = `<div class="recebido-popover${popDownClass}">
-            <div class="recebido-pop-row"><span>Lucro Bruto:</span><strong>${formatBRL(o.lucroBruto)}</strong></div>
+            <div class="recebido-pop-row"><span>Recebido:</span><strong>${formatBRL(rec)}</strong></div>
+            <div class="recebido-pop-row"><span>Taxa (${platFeePct.toFixed(1).replace(".", ",")}%):</span><strong style="color:#f87171">-${formatBRL(platFeeVal)}</strong></div>
+            <div class="recebido-pop-row"><span>Custo (${o.unid} un):</span><strong style="color:#f87171">-${formatBRL(custoPedido)}</strong></div>
+            <div class="recebido-pop-row" style="border-top:1px solid rgba(255,255,255,0.12);padding-top:4px;margin-top:4px"><span>Lucro Bruto:</span><strong>${formatBRL(o.lucroBruto)}</strong></div>
             <div class="recebido-pop-row"><span>Imposto:</span><strong style="color:#f87171">-${formatBRL(taxVal)}</strong></div>
             <div class="recebido-pop-row"><span>Logística${(m10Lbr || epLbr) ? " (Ret. Fáb.)" : ""}:</span><strong style="color:#f87171">-${formatBRL(logVal)}</strong></div>
             ${extraFreightRow}
