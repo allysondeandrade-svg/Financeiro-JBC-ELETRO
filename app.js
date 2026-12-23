@@ -2509,9 +2509,40 @@ function renderPlatformDetail() {
     ? topProducts.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span>${formatBRL(p.fat)}</span></div>`).join("")
     : `<span class="muted">Nenhum pedido carregado para esta plataforma. Clique em "Recarregar da Planilha".</span>`;
 
-  document.getElementById("insight-loss-products").innerHTML = lossProducts.length
-    ? lossProducts.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span class="num-neg">${formatBRL(p.lucro)}</span></div>`).join("")
-    : `<span class="muted">Nenhum produto com prejuízo nesta plataforma.</span>`;
+  const lossInsightEl = document.getElementById("insight-loss-products");
+  const lossInsightTitle = lossInsightEl ? lossInsightEl.closest(".insight-card")?.querySelector("h3") : null;
+  const isFacebookDetail = String(state.activePlatform || "").trim().toLowerCase() === "facebook";
+  if (isFacebookDetail && lossInsightEl) {
+    if (lossInsightTitle) lossInsightTitle.textContent = "Resultado por Vendedor";
+    const fbSellers = ["Alexandre", "Allyson", "Junior", "Jeremias", "Johnathan"];
+    const bySeller = {};
+    fbSellers.forEach(s => { bySeller[s.toLowerCase()] = { nome: s, qtd: 0, fat: 0, comissao: 0, lucro: 0 }; });
+    allOrders.forEach(o => {
+      const rawV = String(o.vendedor || o.situacao || "").trim();
+      const vKey = rawV.toLowerCase();
+      const matchedKey = Object.keys(bySeller).find(k => vKey && (vKey === k || vKey.includes(k) || k.includes(vKey)));
+      const targetKey = matchedKey || (rawV ? vKey : "sem_vendedor");
+      if (!bySeller[targetKey]) bySeller[targetKey] = { nome: rawV || "Sem vendedor", qtd: 0, fat: 0, comissao: 0, lucro: 0 };
+      const com = Number(o.lucroBruto || 0) * 0.25;
+      const liq = Number(o.lucroBruto || 0) - com;
+      bySeller[targetKey].qtd += Number(o.unid || 1) || 1;
+      bySeller[targetKey].fat += Number(o.preco || 0);
+      bySeller[targetKey].comissao += com;
+      bySeller[targetKey].lucro += liq;
+    });
+    const sellerRows = Object.values(bySeller).filter(s => fbSellers.some(f => f.toLowerCase() === s.nome.toLowerCase()) || s.qtd > 0);
+    lossInsightEl.innerHTML = sellerRows.map(s => `
+      <div class="insight-item">
+        <span><strong>${s.nome}</strong> (${s.qtd} un)</span>
+        <span>${formatBRL(s.fat)} &middot; <strong style="color:#4ade80" title="Comissão 25%">${formatBRL(s.comissao)}</strong></span>
+      </div>
+    `).join("");
+  } else if (lossInsightEl) {
+    if (lossInsightTitle) lossInsightTitle.textContent = "Produtos com Prejuízo";
+    lossInsightEl.innerHTML = lossProducts.length
+      ? lossProducts.map(p => `<div class="insight-item"><span><strong>${p.sku}</strong> (${p.qtd} un)</span><span class="num-neg">${formatBRL(p.lucro)}</span></div>`).join("")
+      : `<span class="muted">Nenhum produto com prejuízo nesta plataforma.</span>`;
+  }
 
   document.getElementById("insight-deliveries").innerHTML = deliveries.length
     ? deliveries.map(d => `<div class="insight-item"><span><strong>${d.ent}</strong> (${d.qtd})</span><span class="${d.lucro < 0 ? "num-neg" : ""}">${formatBRL(d.lucro)}</span></div>`).join("")
@@ -2566,7 +2597,13 @@ function renderDetailColumnPicker() {
 function renderDetailOrdersTable(allOrders) {
   const theadRow = document.getElementById("detail-thead-row");
   const tbody = document.getElementById("detail-orders-tbody");
-  const visibleCols = getVisibleDetailColumns();
+  const visibleCols = [...getVisibleDetailColumns()];
+  if (String(state.activePlatform || "").trim().toLowerCase() === "facebook" && !visibleCols.some(c => c.key === "vendedor")) {
+    const entIdx = visibleCols.findIndex(c => c.key === "entrega");
+    const vendCol = { key: "vendedor", label: "Vendedor" };
+    if (entIdx !== -1) visibleCols.splice(entIdx + 1, 0, vendCol);
+    else visibleCols.push(vendCol);
+  }
 
   // Renderiza cabecalho arrastavel e clicavel para ordenar
   theadRow.innerHTML = "";
@@ -2876,6 +2913,8 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
         case "entrega":
           return `<td><input class="inline-edit" type="text" data-field="entrega" value="${o.entrega || ""}" /></td>`;
+        case "vendedor":
+          return `<td><strong>${o.vendedor || o.situacao || "-"}</strong></td>`;
         case "rastreio": {
           let rast = (state.orderToTrackMap && state.orderToTrackMap[o.pedido]) || "";
           if (!rast && state.m10AppliedMap && state.m10AppliedMap[o.pedido]) {
@@ -3205,14 +3244,36 @@ function renderOverviewPage() {
   });
 
   // Desempenho por Usuario Responsavel (Cards com Funko Pop + Comissao - 25% dev. mes anterior)
+  // Para Facebook/PDV, atribui faturamento, comissao e lucro diretamente ao Vendedor da coluna PDV
+  const knownUsers = ["Alexandre", "Allyson", "Izabela", "Jeremias", "Johnathan", "Junior"];
+  const normalizeSellerName = raw => {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const sl = s.toLowerCase();
+    const found = knownUsers.find(k => k.toLowerCase() === sl || sl.includes(k.toLowerCase()) || k.toLowerCase().includes(sl));
+    return found || s;
+  };
   const byUser = {};
   summaryRows.forEach(r => {
+    if (String(r.name || "").trim().toLowerCase() === "facebook") return; // Facebook distribuido por vendedor abaixo
     const u = userByPlatform[r.name] || "Sem responsável";
     if (!byUser[u]) byUser[u] = { user: u, fat: 0, comissao: 0, lucro: 0, qtd: 0, negCount: negCountByUser[u] || 0, devAntDesc: prevRetDiscByUser[u] || 0 };
     byUser[u].fat += r.faturamento;
     byUser[u].comissao += Number(r.comissao || 0);
     byUser[u].lucro += r.lucroLiq;
     byUser[u].qtd += r.qtd;
+  });
+  (orders || []).forEach(o => {
+    if (String(o.marketplace || "").trim().toLowerCase() !== "facebook") return;
+    const u = normalizeSellerName(o.vendedor || o.situacao) || (userByPlatform["Facebook"] || "Allyson");
+    if (!byUser[u]) byUser[u] = { user: u, fat: 0, comissao: 0, lucro: 0, qtd: 0, negCount: 0, devAntDesc: prevRetDiscByUser[u] || 0 };
+    const com = Number(o.lucroBruto || 0) * 0.25;
+    const liq = Number(o.lucroBruto || 0) - com;
+    byUser[u].fat += Number(o.preco || 0);
+    byUser[u].comissao += com;
+    byUser[u].lucro += liq;
+    byUser[u].qtd += Number(o.unid || 1) || 1;
+    if (o.lucroBruto < 0 || liq < 0) byUser[u].negCount = (byUser[u].negCount || 0) + 1;
   });
   Object.values(byUser).forEach(u => {
     u.comissaoFinal = u.comissao - (u.devAntDesc || 0);
