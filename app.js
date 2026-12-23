@@ -2307,11 +2307,30 @@ async function loadOrdersFromGoogleSheet(silent = false) {
     });
     state.processedOrders = rawOrders.map((o, i) => {
       const p = String(o.pedido || "").trim();
-      return {
+      const base = {
         ...o,
         duplicado: (o.duplicado === "X" || (p && pedCounts[p] >= 2)) ? "X" : "",
         _id: o.rowIndex ? `row_${o.rowIndex}` : `idx_${i}`
       };
+      // Para Facebook/PDV, recalcula Lucro Bruto = Recebido - (Unid * Custo) usando tabela S:T
+      if (String(base.marketplace || "").trim().toLowerCase() === "facebook") {
+        const skuK = String(base.produto || "").trim().toLowerCase();
+        const unitC = (skuK && state.costMap && state.costMap[skuK]) ? Number(state.costMap[skuK]) : Number(base.custoUnit || 0);
+        if (unitC > 0) {
+          const unid = Number(base.unid || 1) || 1;
+          const rec = Number(base.recebido || 0);
+          const preco = Number(base.preco || 0);
+          const lb = Number((rec - (unid * unitC)).toFixed(2));
+          const com = Number((lb * 0.25).toFixed(2));
+          const liq = Number((lb - com).toFixed(2));
+          base.custoUnit = unitC;
+          base.lucroBruto = lb;
+          base.comissao = com;
+          base.lucroLiq = liq;
+          base.margem = preco > 0 ? liq / preco : 0;
+        }
+      }
+      return base;
     });
     if (data.noteData) {
       state.noteData = data.noteData;
