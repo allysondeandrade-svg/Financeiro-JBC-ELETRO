@@ -322,9 +322,9 @@ function buildSummaryFromOrders(orders) {
     const skuK = String(o.produto || "").trim().toLowerCase();
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
-    const custoLog = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
-    const jurosPedido = (!isCanceled && custoPedido > 0) ? (custoPedido * (rates.jurosRate || 0)) : 0;
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
+    const custoLog = isFacebook ? 0 : getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
+    const jurosPedido = (!isCanceled && !isFacebook && custoPedido > 0) ? (custoPedido * (rates.jurosRate || 0)) : 0;
     const taxPedido = (!isCanceled && !isFacebook && preco > 0) ? (preco * taxRate) : 0;
     const lbReal = Number(o.lucroBruto || 0) - taxPedido - custoLog - jurosPedido;
     const comAjustada = lbReal * 0.25;
@@ -2689,8 +2689,8 @@ function renderDetailOrdersTable(allOrders) {
     const skuK = String(o.produto || "").trim().toLowerCase();
     const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
     const custoPedido = unitC * (Number(o.unid || 1) || 1);
-    const logVal = getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
-    const jurosVal = (!isCanceled && custoPedido > 0) ? (custoPedido * (rates.jurosRate || 0)) : 0;
+    const logVal = isFacebook ? 0 : getOrderLogisticsCost(o, custoPedido, isCanceled, rates);
+    const jurosVal = (!isCanceled && !isFacebook && custoPedido > 0) ? (custoPedido * (rates.jurosRate || 0)) : 0;
     const orderLogRate = isDirectOrFlex(o) ? rates.retiradaFabricaRate : rates.logisticsRate;
     const lucroRealEst = Number(o.lucroBruto || 0) - taxVal - logVal - jurosVal;
 
@@ -5368,6 +5368,7 @@ function isDirectOrFlex(o) {
 
 function getOrderLogisticsCost(o, custoPedido, isCanceled, rates) {
   if (isCanceled || !custoPedido || !rates) return 0;
+  if (String((o && o.marketplace) || "").trim().toLowerCase() === "facebook") return 0;
   const hasM10 = !!(state.m10AppliedMap && state.m10AppliedMap[o.pedido]);
   const hasEp = !!((state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]));
   if (isDirectOrFlex(o) || hasM10 || hasEp) {
@@ -5386,8 +5387,8 @@ function computeGlobalRates(orders) {
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
     const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
-    if (!isCanceled && preco > 0) {
-      if (!isFacebook) fatEfetivado += preco;
+    if (!isCanceled && !isFacebook && preco > 0) {
+      fatEfetivado += preco;
       const skuK = String(o.produto || "").trim().toLowerCase();
       const unitC = Number(o.custoUnit || 0) || (skuK ? Number(state.costMap[skuK] || 0) : 0);
       const cPed = unitC * (Number(o.unid || 1) || 1);
