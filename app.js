@@ -990,6 +990,53 @@ async function handleBulkFiles(fileList) {
         continue;
       }
 
+      // 1.55) Verifica se e Planilha TikTok Shop (ID do pedido/ajuste + Vendas liquidas dos produtos)
+      const ttHeader = findHeaderRow(firstSheetRows, ["iddopedidoajuste", "vendasliquidasdosprodutos"]);
+      if (ttHeader) {
+        const h = ttHeader.headers;
+        const idxPed = colIndexByHeader(h, ["iddopedidoajuste"]);
+        const idxPreco = colIndexByHeader(h, ["vendasliquidasdosprodutos"]);
+        const idxRec = colIndexByHeader(h, ["valortotalaserliquidado"]);
+        const idxQtd = colIndexByHeader(h, ["quantidade", "qtd"]);
+        const idxTipo = colIndexByHeader(h, ["tipodetransacao"]);
+        const idxData = colIndexByHeader(h, ["datadodemonstrativo", "datadecriacaodopedido"]);
+        const parsed = [];
+        const ttDates = [];
+        for (let r = ttHeader.rowIndex + 1; r < firstSheetRows.length; r++) {
+          const row = firstSheetRows[r];
+          if (!row) continue;
+          const tipo = idxTipo !== -1 ? normalizeHeader(row[idxTipo]) : "pedido";
+          if (tipo && !tipo.includes("pedido")) continue;
+          const ped = cleanOrderId(row[idxPed]);
+          if (!ped) continue;
+          if (idxData !== -1 && row[idxData]) ttDates.push(row[idxData]);
+          parsed.push({
+            pedido: ped,
+            preco: idxPreco !== -1 ? parseNumber(row[idxPreco]) : 0,
+            recebido: idxRec !== -1 ? parseNumber(row[idxRec]) : 0,
+            useOquesobraLiq: true,
+            situacao: "",
+            entrega: "",
+            unid: idxQtd !== -1 && parseNumber(row[idxQtd]) > 0 ? Math.round(parseNumber(row[idxQtd])) : 1,
+            sourcePlatform: detectedPlatform || "TikTok JBC"
+          });
+        }
+        if (parsed.length > 0) {
+          recordChecklistEntry(detectedPlatform || "TikTok JBC", "sales", extractDateRange(ttDates, file.name), file.name, parsed.length);
+          state.bulkQueue = state.bulkQueue.filter(it => it.fileName !== file.name);
+          state.bulkQueue.push({
+            id: `bulk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            fileName: file.name,
+            type: "income",
+            platform: detectedPlatform || "TikTok JBC",
+            rows: parsed,
+            count: parsed.length
+          });
+          appendLog(`[Massa] ${file.name} -> TikTok (${detectedPlatform || "TikTok JBC"}) com ${parsed.length} pedidos.`);
+        }
+        continue;
+      }
+
       // 1.6) Verifica se e Planilha Mercado Livre (formato novo 4 colunas: order_id + product_sku + description + shipping_id, ou formato completo)
       const mlHeader = findHeaderRow(firstSheetRows, ["description", "orderid"]) || findHeaderRow(firstSheetRows, ["description", "itemid", "grossamount"]);
       if (mlHeader) {
