@@ -69,6 +69,8 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "pedido", label: "Pedido" },
   { key: "situacao", label: "Situação" },
   { key: "entrega", label: "Entrega" },
+  { key: "vendedor", label: "Vendedor" },
+  { key: "data", label: "Data" },
   { key: "rastreio", label: "Rastreio" },
   { key: "margem", label: "Margem" }
 ];
@@ -2597,13 +2599,11 @@ function renderDetailColumnPicker() {
 function renderDetailOrdersTable(allOrders) {
   const theadRow = document.getElementById("detail-thead-row");
   const tbody = document.getElementById("detail-orders-tbody");
-  const visibleCols = [...getVisibleDetailColumns()];
-  if (String(state.activePlatform || "").trim().toLowerCase() === "facebook" && !visibleCols.some(c => c.key === "vendedor")) {
-    const entIdx = visibleCols.findIndex(c => c.key === "entrega");
-    const vendCol = { key: "vendedor", label: "Vendedor" };
-    if (entIdx !== -1) visibleCols.splice(entIdx + 1, 0, vendCol);
-    else visibleCols.push(vendCol);
-  }
+  const isFacebookTbl = String(state.activePlatform || "").trim().toLowerCase() === "facebook";
+  const visibleCols = getVisibleDetailColumns().filter(c => {
+    if (!isFacebookTbl && (c.key === "vendedor" || c.key === "data")) return false;
+    return true;
+  });
 
   // Renderiza cabecalho arrastavel e clicavel para ordenar
   theadRow.innerHTML = "";
@@ -2915,6 +2915,8 @@ function renderDetailOrdersTable(allOrders) {
           return `<td><input class="inline-edit" type="text" data-field="entrega" value="${o.entrega || ""}" /></td>`;
         case "vendedor":
           return `<td><strong>${o.vendedor || o.situacao || "-"}</strong></td>`;
+        case "data":
+          return `<td>${o.data || "-"}</td>`;
         case "rastreio": {
           let rast = (state.orderToTrackMap && state.orderToTrackMap[o.pedido]) || "";
           if (!rast && state.m10AppliedMap && state.m10AppliedMap[o.pedido]) {

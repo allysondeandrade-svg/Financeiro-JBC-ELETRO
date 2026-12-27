@@ -101,6 +101,18 @@ function getPdvOrdersForFacebook_(ss, targetMonth) {
     var local = idxLocal !== -1 ? String(row[idxLocal] || "").trim() : "";
     var vendedor = idxVend !== -1 ? String(row[idxVend] || "").trim() : "";
     var idVenda = idxId !== -1 ? String(row[idxId] || "").trim() : "";
+    var dataDdMm = "";
+    if (idxData !== -1 && row[idxData]) {
+      var rawDt = row[idxData];
+      if (rawDt instanceof Date && !isNaN(rawDt.getTime())) {
+        var dd = ("0" + rawDt.getDate()).slice(-2);
+        var mm = ("0" + (rawDt.getMonth() + 1)).slice(-2);
+        dataDdMm = dd + "/" + mm;
+      } else {
+        var mDt = String(rawDt).match(/(\d{1,2})\/(\d{1,2})/);
+        if (mDt) dataDdMm = ("0" + mDt[1]).slice(-2) + "/" + ("0" + mDt[2]).slice(-2);
+      }
+    }
 
     if (!produtoFinal && !precoTotal && !idVenda) continue;
 
@@ -120,6 +132,8 @@ function getPdvOrdersForFacebook_(ss, targetMonth) {
       p: "PAGO",
       pedido: idVenda,
       situacao: vendedor,
+      vendedor: vendedor,
+      data: dataDdMm,
       entrega: local || "PDV",
       margem: precoTotal > 0 ? lucro / precoTotal : 0
     });
