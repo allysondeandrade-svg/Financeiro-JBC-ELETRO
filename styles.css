@@ -2197,3 +2197,13 @@ html.dark-mode .returns-progress-card {
   border-color: #1e293b !important;
   color: #f1f5f9 !important;
 }
+
+
+/* Destaque ao arrastar arquivos para os blocos/celulas do Checklist */
+.checklist-base-card.drop-hover,
+.checklist-table td.drop-hover {
+  outline: 2px dashed #3b82f6 !important;
+  outline-offset: -3px;
+  background: rgba(59, 130, 246, 0.14) !important;
+  transition: background 0.15s ease;
+}

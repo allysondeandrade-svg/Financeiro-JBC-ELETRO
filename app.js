@@ -7239,6 +7239,65 @@ document.getElementById("overview-spotlight-panel")?.addEventListener("change", 
   if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
 });
 
+// Drag-and-drop de arquivos nos cards e celulas do Checklist
+function bindChecklistDragAndDrop() {
+  document.querySelectorAll(".checklist-base-card").forEach(card => {
+    const fileInput = card.querySelector('input[type="file"]');
+    if (!fileInput) return;
+    card.addEventListener("dragover", e => {
+      e.preventDefault();
+      card.classList.add("drop-hover");
+    });
+    card.addEventListener("dragleave", e => {
+      if (!card.contains(e.relatedTarget)) card.classList.remove("drop-hover");
+    });
+    card.addEventListener("drop", e => {
+      e.preventDefault();
+      card.classList.remove("drop-hover");
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length) return;
+      try {
+        const dt = new DataTransfer();
+        Array.from(files).forEach(f => dt.items.add(f));
+        fileInput.files = dt.files;
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (_) {}
+    });
+  });
+
+  const chkTbody = document.getElementById("checklist-tbody");
+  if (chkTbody) {
+    chkTbody.addEventListener("dragover", e => {
+      const cell = e.target.closest("td[data-chk-plat]");
+      if (!cell) return;
+      e.preventDefault();
+      cell.classList.add("drop-hover");
+    });
+    chkTbody.addEventListener("dragleave", e => {
+      const cell = e.target.closest("td[data-chk-plat]");
+      if (cell) cell.classList.remove("drop-hover");
+    });
+    chkTbody.addEventListener("drop", e => {
+      const cell = e.target.closest("td[data-chk-plat]");
+      if (!cell) return;
+      e.preventDefault();
+      cell.classList.remove("drop-hover");
+      const files = e.dataTransfer && e.dataTransfer.files;
+      const cellInput = document.getElementById("checklist-cell-file-input");
+      if (!files || !files.length || !cellInput) return;
+      cellInput.dataset.targetPlat = cell.dataset.chkPlat || "";
+      cellInput.dataset.targetType = cell.dataset.chkType || "sales";
+      try {
+        const dt = new DataTransfer();
+        Array.from(files).forEach(f => dt.items.add(f));
+        cellInput.files = dt.files;
+        cellInput.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (_) {}
+    });
+  }
+}
+bindChecklistDragAndDrop();
+
 // Modo Noturno (toggle nas configuracoes)
 function applyDarkMode(enabled, save = true) {
   document.documentElement.classList.toggle("dark-mode", !!enabled);
