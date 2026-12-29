@@ -4550,6 +4550,57 @@ document.getElementById("file-returns")?.addEventListener("change", async e => {
   }
 });
 
+const DEFAULT_RETURNS_COLUMNS = [
+  { key: "selo", label: "Selo" },
+  { key: "pedido", label: "Pedido" },
+  { key: "plataforma", label: "Plataforma" },
+  { key: "sku", label: "SKU" },
+  { key: "status", label: "Status da Devolução / Reembolso" },
+  { key: "solucao", label: "Solução" },
+  { key: "motivo", label: "Motivo da Devolução" },
+  { key: "valorFinal", label: "Valor Final" },
+  { key: "inOrders", label: "Na Lista?" },
+  { key: "check", label: "Check" }
+];
+
+function getReturnsColPrefs() {
+  let order = DEFAULT_RETURNS_COLUMNS.map(c => c.key);
+  let hidden = [];
+  try {
+    const so = JSON.parse(localStorage.getItem("jbc_returns_col_order_v1") || "null");
+    if (Array.isArray(so) && so.length) {
+      order = so.filter(k => DEFAULT_RETURNS_COLUMNS.some(c => c.key === k));
+      DEFAULT_RETURNS_COLUMNS.forEach(c => { if (!order.includes(c.key)) order.push(c.key); });
+    }
+    const sh = JSON.parse(localStorage.getItem("jbc_returns_hidden_cols_v1") || "[]");
+    if (Array.isArray(sh)) hidden = sh;
+  } catch (_) {}
+  return { order, hidden };
+}
+
+function renderReturnsColumnMenu() {
+  const menu = document.getElementById("returns-col-menu");
+  if (!menu) return;
+  const prefs = getReturnsColPrefs();
+  const hiddenSet = new Set(prefs.hidden);
+  menu.innerHTML = `
+    <div class="col-picker-title">Exibir / Ocultar Colunas</div>
+    <div class="col-picker-list">
+      ${prefs.order.map(k => {
+        const col = DEFAULT_RETURNS_COLUMNS.find(c => c.key === k);
+        if (!col) return "";
+        return `<label><input type="checkbox" data-ret-toggle-col="${k}" ${!hiddenSet.has(k) ? "checked" : ""} /> <span>${col.label}</span></label>`;
+      }).join("")}
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0">
+      <button type="button" id="btn-ret-cols-all" class="btn btn-secondary btn-sm" style="flex:1">Marcar Todas</button>
+      <button type="button" id="btn-ret-cols-reset" class="btn btn-secondary btn-sm" style="flex:1">Padrão</button>
+    </div>
+  `;
+}
+
+let _draggedRetColKey = null;
+
 function renderReturnsPage() {
   const tbody = document.getElementById("returns-tbody");
   const countBadge = document.getElementById("returns-count");
@@ -4630,8 +4681,21 @@ function renderReturnsPage() {
     return true;
   });
 
+  const retPrefs = getReturnsColPrefs();
+  const retHiddenSet = new Set(retPrefs.hidden);
+  const visibleRetCols = retPrefs.order
+    .map(k => DEFAULT_RETURNS_COLUMNS.find(c => c.key === k))
+    .filter(c => c && !retHiddenSet.has(c.key));
+
+  renderReturnsColumnMenu();
+
+  const theadRow = document.getElementById("returns-thead-row");
+  if (theadRow) {
+    theadRow.innerHTML = visibleRetCols.map(c => `<th draggable="true" data-ret-col="${c.key}" style="cursor:grab;${c.key === "check" ? "width:68px;text-align:center" : ""}" title="Arraste para mudar a ordem da coluna">${c.label}</th>`).join("");
+  }
+
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Nenhuma devolução encontrada com os filtros selecionados.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${Math.max(1, visibleRetCols.length)}" class="empty-cell">Nenhuma devolução encontrada com os filtros selecionados.</td></tr>`;
     return;
   }
 
@@ -4639,20 +4703,19 @@ function renderReturnsPage() {
     const prevMonthBadge = !r.inOrders
       ? ` <span class="return-badge ${r.checked ? "return-badge-green" : "return-badge-orange"}" style="${r.checked ? "background:#16a34a;color:#fff" : ""}" title="${r.checked ? "Conferido ✓ — Mês anterior" : "Pedido liberado em mês anterior e reembolsado neste mês"}">📅</span>`
       : "";
-    return `
-    <tr>
-      <td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>
-      <td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>
-      <td><button type="button" class="exec-detail-btn" data-jump-return-plat="${r.plataforma}" data-jump-return-ped="${r.pedido}" title="Abrir ${r.plataforma} filtrado neste pedido">${r.plataforma}</button></td>
-      <td><strong>${r.sku}</strong></td>
-      <td>${r.status || "-"}</td>
-      <td>${r.solucao || "-"}</td>
-      <td style="text-align:left">${r.motivo || "-"}</td>
-      <td><input type="text" class="inline-edit num-input ${r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${formatBRL(r.valorFinal)}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza Devoluções Mês Anterior)" /></td>
-      <td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>
-      <td style="text-align:center"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a" title="Marcar devolução como conferida" /></td>
-    </tr>
-  `;
+    const cellMap = {
+      selo: `<td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>`,
+      pedido: `<td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`,
+      plataforma: `<td><button type="button" class="exec-detail-btn" data-jump-return-plat="${r.plataforma}" data-jump-return-ped="${r.pedido}" title="Abrir ${r.plataforma} filtrado neste pedido">${r.plataforma}</button></td>`,
+      sku: `<td><strong>${r.sku}</strong></td>`,
+      status: `<td>${r.status || "-"}</td>`,
+      solucao: `<td>${r.solucao || "-"}</td>`,
+      motivo: `<td style="text-align:left">${r.motivo || "-"}</td>`,
+      valorFinal: `<td><input type="text" class="inline-edit num-input ${r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${formatBRL(r.valorFinal)}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza Devoluções Mês Anterior)" /></td>`,
+      inOrders: `<td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>`,
+      check: `<td style="text-align:center"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a" title="Marcar devolução como conferida" /></td>`
+    };
+    return `<tr>${visibleRetCols.map(c => cellMap[c.key] || "<td>-</td>").join("")}</tr>`;
   }).join("");
 
   // Barra de progresso de devolucoes conferidas
@@ -7237,6 +7300,81 @@ document.getElementById("overview-spotlight-panel")?.addEventListener("change", 
   saveManualPlatMap(prefix, mapObj);
   inp.value = formatBRL(val);
   if (_lastOverviewBlocksCtx) renderOverviewKpiBlocksAndSpotlight(_lastOverviewBlocksCtx.summaryRows, _lastOverviewBlocksCtx.orders);
+});
+
+// Eventos do seletor de colunas e drag-and-drop de colunas em Devolucoes
+document.getElementById("btn-returns-columns")?.addEventListener("click", e => {
+  e.stopPropagation();
+  const menu = document.getElementById("returns-col-menu");
+  if (menu) menu.hidden = !menu.hidden;
+});
+
+document.getElementById("returns-col-menu")?.addEventListener("change", e => {
+  const cb = e.target.closest("input[data-ret-toggle-col]");
+  if (!cb) return;
+  const prefs = getReturnsColPrefs();
+  const set = new Set(prefs.hidden);
+  if (cb.checked) set.delete(cb.dataset.retToggleCol);
+  else set.add(cb.dataset.retToggleCol);
+  try { localStorage.setItem("jbc_returns_hidden_cols_v1", JSON.stringify(Array.from(set))); } catch (_) {}
+  renderReturnsPage();
+});
+
+document.getElementById("returns-col-menu")?.addEventListener("click", e => {
+  if (e.target.id === "btn-ret-cols-all") {
+    try { localStorage.setItem("jbc_returns_hidden_cols_v1", "[]"); } catch (_) {}
+    renderReturnsPage();
+  } else if (e.target.id === "btn-ret-cols-reset") {
+    try {
+      localStorage.removeItem("jbc_returns_col_order_v1");
+      localStorage.removeItem("jbc_returns_hidden_cols_v1");
+    } catch (_) {}
+    renderReturnsPage();
+  }
+});
+
+document.addEventListener("click", e => {
+  const menu = document.getElementById("returns-col-menu");
+  const btn = document.getElementById("btn-returns-columns");
+  if (menu && !menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true;
+});
+
+document.getElementById("returns-thead-row")?.addEventListener("dragstart", e => {
+  const th = e.target.closest("th[data-ret-col]");
+  if (!th) return;
+  _draggedRetColKey = th.dataset.retCol;
+  e.dataTransfer.effectAllowed = "move";
+});
+
+document.getElementById("returns-thead-row")?.addEventListener("dragover", e => {
+  const th = e.target.closest("th[data-ret-col]");
+  if (!th || !_draggedRetColKey) return;
+  e.preventDefault();
+  th.classList.add("drag-over");
+});
+
+document.getElementById("returns-thead-row")?.addEventListener("dragleave", e => {
+  const th = e.target.closest("th[data-ret-col]");
+  if (th) th.classList.remove("drag-over");
+});
+
+document.getElementById("returns-thead-row")?.addEventListener("drop", e => {
+  const th = e.target.closest("th[data-ret-col]");
+  if (!th || !_draggedRetColKey) return;
+  e.preventDefault();
+  th.classList.remove("drag-over");
+  const toKey = th.dataset.retCol;
+  if (_draggedRetColKey === toKey) return;
+  const prefs = getReturnsColPrefs();
+  const fromIdx = prefs.order.indexOf(_draggedRetColKey);
+  const toIdx = prefs.order.indexOf(toKey);
+  if (fromIdx !== -1 && toIdx !== -1) {
+    prefs.order.splice(fromIdx, 1);
+    prefs.order.splice(toIdx, 0, _draggedRetColKey);
+    try { localStorage.setItem("jbc_returns_col_order_v1", JSON.stringify(prefs.order)); } catch (_) {}
+    renderReturnsPage();
+  }
+  _draggedRetColKey = null;
 });
 
 // Drag-and-drop de arquivos nos cards e celulas do Checklist

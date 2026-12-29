@@ -764,6 +764,10 @@
             <option value="only_returns">Apenas em Devoluções (📅 Mês anterior)</option>
           </select>
           <button id="btn-clear-returns" class="btn btn-danger-outline" type="button">Limpar Devoluções</button>
+          <div class="col-picker-wrap">
+            <button id="btn-returns-columns" class="btn btn-secondary" type="button">⚙ Colunas ▾</button>
+            <div id="returns-col-menu" class="col-picker-menu" hidden></div>
+          </div>
         </div>
       </div>
 
@@ -771,7 +775,7 @@
         <div class="table-scroll">
           <table class="orders-table">
             <thead>
-              <tr>
+              <tr id="returns-thead-row">
                 <th>Selo</th>
                 <th>Pedido</th>
                 <th>Plataforma</th>
@@ -923,7 +927,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261229b"></script>
+  <script src="app.js?v=20261229c"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });
