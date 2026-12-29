@@ -7268,25 +7268,24 @@ function bindChecklistDragAndDrop() {
   const chkTbody = document.getElementById("checklist-tbody");
   if (chkTbody) {
     chkTbody.addEventListener("dragover", e => {
-      const cell = e.target.closest("td[data-chk-plat]");
+      const cell = e.target.closest("[data-chk-platform]");
       if (!cell) return;
       e.preventDefault();
       cell.classList.add("drop-hover");
     });
     chkTbody.addEventListener("dragleave", e => {
-      const cell = e.target.closest("td[data-chk-plat]");
+      const cell = e.target.closest("[data-chk-platform]");
       if (cell) cell.classList.remove("drop-hover");
     });
     chkTbody.addEventListener("drop", e => {
-      const cell = e.target.closest("td[data-chk-plat]");
+      const cell = e.target.closest("[data-chk-platform]");
       if (!cell) return;
       e.preventDefault();
       cell.classList.remove("drop-hover");
       const files = e.dataTransfer && e.dataTransfer.files;
       const cellInput = document.getElementById("checklist-cell-file-input");
       if (!files || !files.length || !cellInput) return;
-      cellInput.dataset.targetPlat = cell.dataset.chkPlat || "";
-      cellInput.dataset.targetType = cell.dataset.chkType || "sales";
+      _pendingChkTarget = { platform: cell.dataset.chkPlatform, kind: cell.dataset.chkKind };
       try {
         const dt = new DataTransfer();
         Array.from(files).forEach(f => dt.items.add(f));
