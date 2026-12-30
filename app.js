@@ -4715,10 +4715,12 @@ function renderReturnsPage() {
       : ((sale && sale.sku) || state.upsellerSkuMap[r.pedido] || r.sku || "(Sem SKU)");
     const plataforma = (ord && ord.marketplace) || (sale && sale.loja) || r.plataforma || "Shopee JBC";
     const inOrders = Boolean(ord);
-    let valorFinal = ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0));
+    let valorFinal = r.valorManual
+      ? Number(r.valorPlanilha || 0)
+      : (ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0)));
 
     // Para pedidos Amazon fora da lista do mes atual (mes anterior), calcula o prejuizo real combinando Oquesobra + Reembolso Amazon
-    if (!ord) {
+    if (!ord && !r.valorManual) {
       const amzRef = state.amazonRefundFeeMap[r.pedido];
       if (amzRef && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0) {
         const tarifa = typeof amzRef === "object" ? (amzRef.tarifa || 0) : Number(amzRef || 0);
@@ -4948,6 +4950,7 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
     const newVal = parseNumber(valInp.value);
     if (ped && state.returnsMap && state.returnsMap[ped]) {
       state.returnsMap[ped].valorPlanilha = newVal;
+      state.returnsMap[ped].valorManual = true;
       valInp.value = formatBRL(newVal);
       saveToLocalStorage();
       syncReturnsToGoogleSheet();
