@@ -4716,12 +4716,13 @@ function renderReturnsPage() {
       : ((sale && sale.sku) || state.upsellerSkuMap[r.pedido] || r.sku || "(Sem SKU)");
     const plataforma = (ord && ord.marketplace) || (sale && sale.loja) || r.plataforma || "Shopee JBC";
     const inOrders = Boolean(ord);
+    const isEmDev = info.key === "em_devolucao";
     let valorFinal = r.valorManual
       ? Number(r.valorPlanilha || 0)
-      : (ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0)));
+      : (isEmDev ? 0 : (ord ? ord.recebido : (r.valorPlanilha || (sale ? sale.liqMkt : 0))));
 
     // Para pedidos Amazon fora da lista do mes atual (mes anterior), calcula o prejuizo real combinando Oquesobra + Reembolso Amazon
-    if (!ord && !r.valorManual) {
+    if (!ord && !r.valorManual && !isEmDev) {
       const amzRef = state.amazonRefundFeeMap[r.pedido];
       if (amzRef && sale && sale.liqMkt !== undefined && sale.liqMkt !== 0) {
         const tarifa = typeof amzRef === "object" ? (amzRef.tarifa || 0) : Number(amzRef || 0);
@@ -4822,13 +4823,19 @@ function renderReturnsPage() {
       : "";
     const curStatus = normalizeReturnStatusLabel(r.status);
     const curMotivo = normalizeReturnMotivo(r.motivo);
-    const statusSelectHtml = `<select class="inline-edit" data-return-status-edit="${r.pedido}" style="min-width:155px;max-width:210px;padding:4px 6px;font-size:12.5px" title="Alterar status da devolução">
+    const isDisputaAprov = curStatus === "Disputa Aprovada";
+    const isEmDevBlank = getReturnBadgeInfo(curStatus).key === "em_devolucao" && !r.valorManual;
+    const statusStyle = isDisputaAprov
+      ? "min-width:155px;max-width:210px;padding:4px 6px;font-size:12.5px;color:#16a34a;font-weight:700"
+      : "min-width:155px;max-width:210px;padding:4px 6px;font-size:12.5px";
+    const statusSelectHtml = `<select class="inline-edit" data-return-status-edit="${r.pedido}" style="${statusStyle}" title="Alterar status da devolução">
       ${statusOptions.map(opt => `<option value="${escOpt(opt)}"${opt === curStatus ? " selected" : ""}>${escOpt(opt)}</option>`).join("")}
     </select>`;
     const motivoSelectHtml = `<select class="inline-edit" data-return-motivo-edit="${r.pedido}" style="min-width:170px;max-width:260px;padding:4px 6px;font-size:12.5px" title="Alterar motivo da devolução">
       <option value=""${!curMotivo || curMotivo === "-" ? " selected" : ""}>— Sem motivo —</option>
       ${motivoOptions.map(opt => `<option value="${escOpt(opt)}"${opt === curMotivo ? " selected" : ""}>${escOpt(opt)}</option>`).join("")}
     </select>`;
+    const valorDisplay = isEmDevBlank ? "R$      " : formatBRL(r.valorFinal);
     const cellMap = {
       selo: `<td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>`,
       pedido: `<td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`,
@@ -4838,7 +4845,7 @@ function renderReturnsPage() {
       solucao: `<td>${r.solucao || "-"}</td>`,
       motivo: `<td style="text-align:left">${motivoSelectHtml}</td>`,
       observacao: `<td><input type="text" class="inline-edit" data-return-obs-edit="${r.pedido}" value="${escOpt(r.observacao || "")}" placeholder="Adicionar observação..." style="min-width:160px;width:100%;padding:4px 6px;font-size:12.5px" title="Observação sobre a devolução" /></td>`,
-      valorFinal: `<td><input type="text" class="inline-edit num-input ${r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${formatBRL(r.valorFinal)}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza Devoluções Mês Anterior)" /></td>`,
+      valorFinal: `<td><input type="text" class="inline-edit num-input ${!isEmDevBlank && r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${valorDisplay}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza também a planilha da plataforma)" /></td>`,
       inOrders: `<td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>`,
       check: `<td style="text-align:center;white-space:nowrap"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a;vertical-align:middle" title="Marcar devolução como conferida" /> <button type="button" data-return-delete="${r.pedido}" style="border:none;background:transparent;cursor:pointer;font-size:14px;padding:2px 4px;vertical-align:middle;opacity:0.7" title="Remover pedido das devoluções">🗑️</button></td>`
     };
@@ -4914,6 +4921,23 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
     const ped = statusSel.dataset.returnStatusEdit;
     if (ped && state.returnsMap && state.returnsMap[ped]) {
       state.returnsMap[ped].status = statusSel.value;
+      if (getReturnBadgeInfo(statusSel.value).key === "em_devolucao") {
+        state.returnsMap[ped].valorPlanilha = 0;
+        state.returnsMap[ped].valorManual = false;
+        const matchingOrders = (state.processedOrders || []).filter(o => o.pedido === ped);
+        matchingOrders.forEach(order => {
+          order.recebido = 0;
+          const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+          const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
+          order.custoUnit = custoUnit;
+          order.lucroBruto = order.recebido - (order.unid * custoUnit);
+          order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+          order.lucroLiq = order.lucroBruto - order.comissao;
+          order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+          queueOrderSaveToSheet(order, { recebido: 0 });
+        });
+        renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+      }
       saveToLocalStorage();
       syncReturnsToGoogleSheet();
       renderReturnsPage();
