@@ -1006,7 +1006,46 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261230n"></script>
+  <div id="val-diff-overlay" class="modal-overlay" hidden style="position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:9600;align-items:center;justify-content:center;padding:18px">
+    <div class="modal-box" style="background:#fff;border-radius:14px;width:min(1060px,96vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(15,23,42,0.38)">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e2e8f0;gap:12px">
+        <strong id="val-diff-title" style="font-size:15px">Revisão de Valores Alterados</strong>
+        <button id="btn-close-val-diff" type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px">✕ Fechar</button>
+      </div>
+      <div style="padding:10px 18px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <input id="val-diff-search" type="search" class="input" placeholder="Filtrar por pedido, plataforma ou SKU..." style="flex:1;min-width:200px" />
+        <button id="btn-val-diff-all" type="button" class="btn btn-secondary btn-sm">Marcar Todos</button>
+        <button id="btn-val-diff-none" type="button" class="btn btn-secondary btn-sm">Desmarcar Todos</button>
+        <button id="btn-val-diff-nonzero" type="button" class="btn btn-secondary btn-sm" title="Marcar apenas pedidos onde o novo valor é diferente de R$ 0,00">Só Agora ≠ R$ 0</button>
+      </div>
+      <div style="overflow:auto;flex:1;padding:0 18px 12px">
+        <table class="orders-table" style="width:100%;margin-top:8px">
+          <thead>
+            <tr>
+              <th style="width:42px;text-align:center">Sel</th>
+              <th>Pedido</th>
+              <th>Plataforma</th>
+              <th>SKU</th>
+              <th style="text-align:right">Antes</th>
+              <th style="text-align:right">Agora</th>
+              <th style="text-align:right">Diferença</th>
+              <th style="width:145px;text-align:center">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="val-diff-tbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #e2e8f0;gap:10px;flex-wrap:wrap">
+        <span id="val-diff-summary" style="font-size:13px;font-weight:600;color:#475569">0 selecionado(s)</span>
+        <div style="display:flex;gap:8px">
+          <button id="btn-val-diff-cancel" type="button" class="btn btn-secondary">Ignorar Todos</button>
+          <button id="btn-val-diff-apply" type="button" class="btn btn-primary">Aplicar Selecionados (0)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20261230o"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });

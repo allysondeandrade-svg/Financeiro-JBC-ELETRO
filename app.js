@@ -1424,30 +1424,7 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     });
 
     if (changedExisting.length > 0) {
-      const preview = changedExisting.slice(0, 15).map(c =>
-        `• ${c.pedido} (${c.plataforma}): ${formatBRL(c.oldRec)} → ${formatBRL(c.newRec)}`
-      ).join("\n");
-      const extra = changedExisting.length > 15 ? `\n... e mais ${changedExisting.length - 15} pedido(s).` : "";
-      const msg = `Foram encontrados ${changedExisting.length} pedido(s) já existentes com alteração no valor Recebido:\n\n${preview}${extra}\n\nDeseja atualizar esses valores automaticamente na planilha e no Google Sheets?`;
-      if (confirm(msg)) {
-        changedExisting.forEach(c => {
-          const order = c.order;
-          order.recebido = c.newRec;
-          const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
-          const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
-          order.custoUnit = custoUnit;
-          order.lucroBruto = order.recebido - (order.unid * custoUnit);
-          order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
-          order.lucroLiq = order.lucroBruto - order.comissao;
-          order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
-          queueOrderSaveToSheet(order, { recebido: c.newRec });
-        });
-        saveToLocalStorage();
-        renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
-        renderOverviewPage();
-        if (state.activePlatform) renderPlatformDetail();
-        appendLog(`[Revisão] ${changedExisting.length} pedido(s) tiveram o Recebido atualizado automaticamente.`);
-      }
+      openValueDiffModal(changedExisting);
     }
 
     if (skippedExisting > 0) {
@@ -1457,8 +1434,6 @@ document.getElementById("btn-process").addEventListener("click", async () => {
       if (changedExisting.length === 0) {
         appendLog("[OK] Todos os pedidos deste arquivo já estão gravados na planilha. Nenhum pedido novo para adicionar.");
         showPopup("Tudo atualizado", `Todos os ${skippedExisting} pedidos já estavam gravados na aba ${state.activeMonth} e nenhum valor mudou.`);
-      } else {
-        showPopup("Revisão concluída", `Nenhum pedido novo para adicionar. ${changedExisting.length} pedido(s) com diferença de valor foram revisados.`);
       }
       return;
     }
@@ -8101,4 +8076,173 @@ document.addEventListener("click", e => {
 document.getElementById("chk-viewer-search")?.addEventListener("input", renderChecklistViewerRows);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeChecklistViewer();
+});
+
+
+// Modal interativo de revisao de valores alterados (confirmar ou rejeitar um por um)
+let _valDiffItems = [];
+
+function applySingleOrderRecebido(order, newRec) {
+  order.recebido = newRec;
+  const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+  const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
+  order.custoUnit = custoUnit;
+  order.lucroBruto = order.recebido - (order.unid * custoUnit);
+  order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+  order.lucroLiq = order.lucroBruto - order.comissao;
+  order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+  queueOrderSaveToSheet(order, { recebido: newRec });
+}
+
+function renderValueDiffModalRows() {
+  const tbody = document.getElementById("val-diff-tbody");
+  const summaryEl = document.getElementById("val-diff-summary");
+  const applyBtn = document.getElementById("btn-val-diff-apply");
+  const q = (document.getElementById("val-diff-search")?.value || "").trim().toLowerCase();
+  if (!tbody) return;
+
+  const pending = _valDiffItems.filter(it => !it.done);
+  const filtered = q ? pending.filter(it => it._hay.includes(q)) : pending;
+  const selCount = pending.filter(it => it.selected).length;
+
+  if (summaryEl) summaryEl.textContent = `${selCount} selecionado(s) de ${pending.length} pendente(s)`;
+  if (applyBtn) applyBtn.textContent = `Aplicar Selecionados (${selCount})`;
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">Nenhum pedido pendente de revisão.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(it => {
+    const diff = it.newRec - it.oldRec;
+    const diffCls = diff < 0 ? "num-neg" : "num-pos";
+    return `<tr>
+      <td style="text-align:center"><input type="checkbox" data-val-diff-chk="${it.idx}" ${it.selected ? "checked" : ""} style="width:16px;height:16px;cursor:pointer;accent-color:#16a34a" /></td>
+      <td><code>${it.pedido}</code></td>
+      <td>${it.plataforma}</td>
+      <td><strong>${it.sku || "-"}</strong></td>
+      <td style="text-align:right">${formatBRL(it.oldRec)}</td>
+      <td style="text-align:right;font-weight:700">${formatBRL(it.newRec)}</td>
+      <td style="text-align:right" class="${diffCls}"><strong>${diff >= 0 ? "+" : ""}${formatBRL(diff)}</strong></td>
+      <td style="text-align:center;white-space:nowrap">
+        <button type="button" class="btn btn-primary btn-sm" data-val-diff-accept="${it.idx}" style="padding:3px 8px;font-size:11.5px;background:#16a34a;border-color:#16a34a" title="Aceitar e atualizar este pedido">✓ Aceitar</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-val-diff-reject="${it.idx}" style="padding:3px 8px;font-size:11.5px" title="Rejeitar e manter valor atual">✕</button>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+function openValueDiffModal(items) {
+  const overlay = document.getElementById("val-diff-overlay");
+  const titleEl = document.getElementById("val-diff-title");
+  const searchEl = document.getElementById("val-diff-search");
+  if (!overlay) return;
+
+  _valDiffItems = items.map((c, idx) => {
+    const sku = (c.order && c.order.produto) || "";
+    return {
+      ...c,
+      idx,
+      sku,
+      selected: false,
+      done: false,
+      _hay: `${c.pedido} ${c.plataforma} ${sku} ${c.oldRec} ${c.newRec}`.toLowerCase()
+    };
+  });
+
+  if (titleEl) titleEl.textContent = `Revisão de Valores Alterados (${_valDiffItems.length} pedidos)`;
+  if (searchEl) searchEl.value = "";
+  renderValueDiffModalRows();
+  overlay.hidden = false;
+  overlay.style.display = "flex";
+}
+
+function closeValueDiffModal() {
+  const overlay = document.getElementById("val-diff-overlay");
+  if (!overlay) return;
+  overlay.hidden = true;
+  overlay.style.display = "none";
+}
+
+function refreshAfterValueDiff() {
+  saveToLocalStorage();
+  renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+  renderOverviewPage();
+  if (state.activePlatform) renderPlatformDetail();
+}
+
+document.getElementById("val-diff-search")?.addEventListener("input", renderValueDiffModalRows);
+document.getElementById("btn-close-val-diff")?.addEventListener("click", closeValueDiffModal);
+document.getElementById("btn-val-diff-cancel")?.addEventListener("click", closeValueDiffModal);
+
+document.getElementById("btn-val-diff-all")?.addEventListener("click", () => {
+  _valDiffItems.forEach(it => { if (!it.done) it.selected = true; });
+  renderValueDiffModalRows();
+});
+
+document.getElementById("btn-val-diff-none")?.addEventListener("click", () => {
+  _valDiffItems.forEach(it => { it.selected = false; });
+  renderValueDiffModalRows();
+});
+
+document.getElementById("btn-val-diff-nonzero")?.addEventListener("click", () => {
+  _valDiffItems.forEach(it => { if (!it.done) it.selected = Math.abs(it.newRec) > 0.01; });
+  renderValueDiffModalRows();
+});
+
+document.getElementById("btn-val-diff-apply")?.addEventListener("click", () => {
+  const toApply = _valDiffItems.filter(it => !it.done && it.selected);
+  if (!toApply.length) return;
+  toApply.forEach(it => {
+    applySingleOrderRecebido(it.order, it.newRec);
+    it.done = true;
+    it.selected = false;
+  });
+  refreshAfterValueDiff();
+  appendLog(`[Revisão] ${toApply.length} pedido(s) tiveram o Recebido atualizado.`);
+  if (_valDiffItems.every(it => it.done)) {
+    closeValueDiffModal();
+  } else {
+    renderValueDiffModalRows();
+  }
+});
+
+document.getElementById("val-diff-tbody")?.addEventListener("change", e => {
+  const chk = e.target.closest("input[data-val-diff-chk]");
+  if (!chk) return;
+  const idx = Number(chk.dataset.valDiffChk);
+  const it = _valDiffItems.find(x => x.idx === idx);
+  if (it) {
+    it.selected = chk.checked;
+    renderValueDiffModalRows();
+  }
+});
+
+document.getElementById("val-diff-tbody")?.addEventListener("click", e => {
+  const accBtn = e.target.closest("[data-val-diff-accept]");
+  if (accBtn) {
+    const idx = Number(accBtn.dataset.valDiffAccept);
+    const it = _valDiffItems.find(x => x.idx === idx);
+    if (it && !it.done) {
+      applySingleOrderRecebido(it.order, it.newRec);
+      it.done = true;
+      it.selected = false;
+      refreshAfterValueDiff();
+      appendLog(`[Revisão] Pedido ${it.pedido} atualizado: ${formatBRL(it.oldRec)} → ${formatBRL(it.newRec)}.`);
+      if (_valDiffItems.every(x => x.done)) closeValueDiffModal();
+      else renderValueDiffModalRows();
+    }
+    return;
+  }
+  const rejBtn = e.target.closest("[data-val-diff-reject]");
+  if (rejBtn) {
+    const idx = Number(rejBtn.dataset.valDiffReject);
+    const it = _valDiffItems.find(x => x.idx === idx);
+    if (it && !it.done) {
+      it.done = true;
+      it.selected = false;
+      if (_valDiffItems.every(x => x.done)) closeValueDiffModal();
+      else renderValueDiffModalRows();
+    }
+  }
 });
