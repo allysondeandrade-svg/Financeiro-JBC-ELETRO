@@ -4229,6 +4229,15 @@ function normalizeReturnStatusLabel(status) {
   if (norm.includes("disputa") && (norm.includes("aprovada") || norm.includes("ganha"))) {
     return "Disputa Aprovada";
   }
+  if (norm.includes("emdisputa")) {
+    return "Em Disputa";
+  }
+  if (norm.includes("extraviado") && norm.includes("naopago")) {
+    return "Extraviado Não Pago";
+  }
+  if (norm.includes("extraviado") && norm.includes("pago")) {
+    return "Extraviado Pago";
+  }
   if (norm === "aprovada" || norm === "autorizada") {
     return "Autorizada";
   }
@@ -4238,10 +4247,51 @@ function normalizeReturnStatusLabel(status) {
   return raw || "Autorizada";
 }
 
+function normalizeReturnMotivo(motivo) {
+  const raw = String(motivo || "").trim();
+  if (!raw || raw === "-") return "";
+  const norm = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  // Arrependimento (com ou sem entrega)
+  const isRegret = /arrepend|mudou de ideia|nao quer|desist|nao precisa|comprou errado|comprei errado|tamanho incorreto|nao serviu|nao gostou|nao atendeu/.test(norm);
+  const isNotDelivered = /nao entreg|nao receb|recus|em transito|devolvido ao remetente|ausente|endereco/.test(norm);
+  if (isRegret && isNotDelivered) return "Comprador arrependido (não entregue)";
+  if (isRegret) return "Comprador arrependido";
+
+  // Extravio / Nao entregue
+  if (/extravi|perdido|nao entreg|nao receb/.test(norm)) return "Extraviado / Não entregue";
+
+  // Avaria no transporte
+  if (/avari|quebrad|amassad|danific|transporte/.test(norm)) return "Produto avariado no transporte";
+
+  // Defeito
+  if (/defeit|nao funciona|queim|problema|vicio|quebrou/.test(norm)) return "Produto com defeito";
+
+  // Peca faltando / incompleto
+  if (/faltand|faltou|incomplet|acessorio|item falt/.test(norm)) return "Peça faltando / incompleto";
+
+  // Produto incorreto / diferente
+  if (/incorret|errad|diferent|divergent|nao corresponde|modelo diferente/.test(norm)) return "Produto incorreto / diferente do anunciado";
+
+  return raw;
+}
+
 function getReturnBadgeInfo(status) {
   const norm = normalizeHeader(status || "");
   if (norm.includes("disputa") && (norm.includes("aprovada") || norm.includes("ganha"))) {
     return { key: "disputa", icon: "👍", cls: "return-badge-green", label: "Disputa Aprovada" };
+  }
+  if (norm.includes("emdisputa")) {
+    return { key: "em_disputa", icon: "!", cls: "return-badge-yellow", label: "Em Disputa" };
+  }
+  if (norm.includes("extraviado") && norm.includes("naopago")) {
+    return { key: "extraviado_nao_pago", icon: "!", cls: "return-badge-yellow", label: "Extraviado Não Pago" };
+  }
+  if (norm.includes("extraviado") && norm.includes("pago")) {
+    return { key: "extraviado_pago", icon: "👍", cls: "return-badge-green", label: "Extraviado Pago" };
   }
   if (norm.includes("cancelada")) {
     return { key: "cancelada", icon: "👍", cls: "return-badge-purple", label: "Solicitação cancelada pelo comprador" };
@@ -4737,7 +4787,10 @@ function renderReturnsPage() {
   const BASE_RETURN_STATUSES = [
     "Autorizada",
     "Disputa Aprovada",
-    "Em devolução"
+    "Em Disputa",
+    "Em devolução",
+    "Extraviado Pago",
+    "Extraviado Não Pago"
   ];
   const statusOptions = Array.from(new Set([
     ...BASE_RETURN_STATUSES,
@@ -4745,17 +4798,18 @@ function renderReturnsPage() {
   ]));
 
   const BASE_RETURN_MOTIVOS = [
-    "Arrependimento / Mudou de ideia",
+    "Comprador arrependido",
+    "Comprador arrependido (não entregue)",
     "Produto com defeito",
     "Produto avariado no transporte",
     "Produto incorreto / diferente do anunciado",
-    "Não recebeu o pedido",
-    "Peça faltando / incompleto"
+    "Peça faltando / incompleto",
+    "Extraviado / Não entregue"
   ];
   const motivoOptions = Array.from(new Set([
-    ...allRets.map(x => String(x.motivo || "").trim()).filter(m => m && m !== "-"),
-    ...BASE_RETURN_MOTIVOS
-  ])).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    ...BASE_RETURN_MOTIVOS,
+    ...allRets.map(x => normalizeReturnMotivo(x.motivo)).filter(Boolean)
+  ]));
 
   const escOpt = s => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -4764,7 +4818,7 @@ function renderReturnsPage() {
       ? ` <span class="return-badge ${r.checked ? "return-badge-green" : "return-badge-orange"}" style="${r.checked ? "background:#16a34a;color:#fff" : ""}" title="${r.checked ? "Conferido ✓ — Mês anterior" : "Pedido liberado em mês anterior e reembolsado neste mês"}">📅</span>`
       : "";
     const curStatus = normalizeReturnStatusLabel(r.status);
-    const curMotivo = String(r.motivo || "").trim();
+    const curMotivo = normalizeReturnMotivo(r.motivo);
     const statusSelectHtml = `<select class="inline-edit" data-return-status-edit="${r.pedido}" style="min-width:155px;max-width:210px;padding:4px 6px;font-size:12.5px" title="Alterar status da devolução">
       ${statusOptions.map(opt => `<option value="${escOpt(opt)}"${opt === curStatus ? " selected" : ""}>${escOpt(opt)}</option>`).join("")}
     </select>`;
@@ -4783,7 +4837,7 @@ function renderReturnsPage() {
       observacao: `<td><input type="text" class="inline-edit" data-return-obs-edit="${r.pedido}" value="${escOpt(r.observacao || "")}" placeholder="Adicionar observação..." style="min-width:160px;width:100%;padding:4px 6px;font-size:12.5px" title="Observação sobre a devolução" /></td>`,
       valorFinal: `<td><input type="text" class="inline-edit num-input ${r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${formatBRL(r.valorFinal)}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza Devoluções Mês Anterior)" /></td>`,
       inOrders: `<td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>`,
-      check: `<td style="text-align:center"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a" title="Marcar devolução como conferida" /></td>`
+      check: `<td style="text-align:center;white-space:nowrap"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a;vertical-align:middle" title="Marcar devolução como conferida" /> <button type="button" data-return-delete="${r.pedido}" style="border:none;background:transparent;cursor:pointer;font-size:14px;padding:2px 4px;vertical-align:middle;opacity:0.7" title="Remover pedido das devoluções">🗑️</button></td>`
     };
     return `<tr>${visibleRetCols.map(c => cellMap[c.key] || "<td>-</td>").join("")}</tr>`;
   }).join("");
@@ -4810,7 +4864,8 @@ function renderReturnsPage() {
   if (dispTbl) {
     const byReason = {};
     enriched.forEach(r => {
-      const key = (r.motivo && r.motivo !== "-") ? r.motivo : (r.status || "Sem motivo informado");
+      const grouped = normalizeReturnMotivo(r.motivo);
+      const key = grouped || normalizeReturnStatusLabel(r.status) || "Sem motivo informado";
       if (!byReason[key]) byReason[key] = { motivo: key, valor: 0, qtd: 0 };
       byReason[key].valor += Number(r.valorFinal || 0);
       byReason[key].qtd += 1;
@@ -4902,7 +4957,81 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
   }
 });
 
+document.getElementById("btn-add-return")?.addEventListener("click", () => {
+  const panel = document.getElementById("add-return-panel");
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) {
+    document.getElementById("new-ret-pedido")?.focus();
+  }
+});
+
+document.getElementById("btn-cancel-new-return")?.addEventListener("click", () => {
+  const panel = document.getElementById("add-return-panel");
+  if (panel) panel.hidden = true;
+});
+
+document.getElementById("btn-save-new-return")?.addEventListener("click", () => {
+  const pedRaw = document.getElementById("new-ret-pedido")?.value || "";
+  const ped = cleanOrderId(pedRaw);
+  if (!ped) {
+    alert("Informe o número do pedido.");
+    return;
+  }
+  const ord = (state.processedOrders || []).find(o => o.pedido === ped);
+  const sale = state.salesMap ? state.salesMap[ped] : null;
+  const platInput = (document.getElementById("new-ret-plat")?.value || "").trim();
+  const skuInput = (document.getElementById("new-ret-sku")?.value || "").trim();
+  const status = document.getElementById("new-ret-status")?.value || "Autorizada";
+  const motivo = document.getElementById("new-ret-motivo")?.value || "";
+  const valorRaw = (document.getElementById("new-ret-valor")?.value || "").trim();
+  const observacao = (document.getElementById("new-ret-obs")?.value || "").trim();
+
+  const plataforma = platInput || (ord && ord.marketplace) || (sale && sale.loja) || "Shopee JBC";
+  const sku = skuInput || (ord && ord.produto) || (sale && sale.sku) || (state.upsellerSkuMap && state.upsellerSkuMap[ped]) || "";
+  const valorPlanilha = valorRaw ? parseNumber(valorRaw) : (ord ? ord.recebido : (sale ? sale.liqMkt : 0));
+
+  state.returnsMap[ped] = {
+    pedido: ped,
+    plataforma,
+    status,
+    solucao: "",
+    motivo,
+    sku,
+    valorPlanilha,
+    observacao,
+    checked: false
+  };
+
+  saveToLocalStorage();
+  syncReturnsToGoogleSheet();
+  renderReturnsPage();
+  renderOverviewPage();
+  if (state.activePlatform) renderPlatformDetail();
+
+  ["new-ret-pedido", "new-ret-plat", "new-ret-sku", "new-ret-valor", "new-ret-obs"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  const panel = document.getElementById("add-return-panel");
+  if (panel) panel.hidden = true;
+});
+
 document.getElementById("returns-tbody")?.addEventListener("click", e => {
+  const delBtn = e.target.closest("[data-return-delete]");
+  if (delBtn) {
+    const ped = delBtn.dataset.returnDelete;
+    if (ped && state.returnsMap && state.returnsMap[ped]) {
+      if (!confirm(`Remover o pedido ${ped} da lista de Devoluções?`)) return;
+      delete state.returnsMap[ped];
+      saveToLocalStorage();
+      syncReturnsToGoogleSheet();
+      renderReturnsPage();
+      renderOverviewPage();
+      if (state.activePlatform) renderPlatformDetail();
+    }
+    return;
+  }
   const jumpBtn = e.target.closest("[data-jump-return-plat]");
   if (jumpBtn) {
     const plat = jumpBtn.dataset.jumpReturnPlat;
@@ -4922,6 +5051,7 @@ document.getElementById("returns-tbody")?.addEventListener("click", e => {
   const el = document.getElementById(id);
   if (el) el.addEventListener(el.tagName === "INPUT" ? "input" : "change", renderReturnsPage);
 });
+
 document.getElementById("returns-tbody")?.addEventListener("click", e => {
   const btn = e.target.closest("[data-copy-pedido]");
   if (!btn) return;
