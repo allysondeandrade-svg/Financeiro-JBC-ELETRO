@@ -4952,10 +4952,27 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
       state.returnsMap[ped].valorPlanilha = newVal;
       state.returnsMap[ped].valorManual = true;
       valInp.value = formatBRL(newVal);
+
+      // Atualiza tambem o pedido correspondente na planilha da plataforma e salva no Sheets
+      const matchingOrders = (state.processedOrders || []).filter(o => o.pedido === ped);
+      matchingOrders.forEach(order => {
+        order.recebido = newVal;
+        const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+        const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
+        order.custoUnit = custoUnit;
+        order.lucroBruto = order.recebido - (order.unid * custoUnit);
+        order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+        order.lucroLiq = order.lucroBruto - order.comissao;
+        order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+        queueOrderSaveToSheet(order, { recebido: newVal });
+      });
+
       saveToLocalStorage();
       syncReturnsToGoogleSheet();
+      renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
       renderReturnsPage();
       renderOverviewPage();
+      if (state.activePlatform) renderPlatformDetail();
     }
   }
 });
