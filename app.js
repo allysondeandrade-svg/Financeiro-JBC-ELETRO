@@ -4319,14 +4319,15 @@ function renderReturnBadgeHtml(ret) {
   ].filter(Boolean).join(" | ").replace(/"/g, "&quot;");
 
   let svg = "";
-  if (info.key === "aprovada") {
+  if (info.key === "aprovada" || info.key === "em_disputa" || info.key === "extraviado_nao_pago") {
     const fill = isChecked ? "#16a34a" : "#eab308";
     const textFill = isChecked ? "#ffffff" : "#0f172a";
     svg = `<svg viewBox="0 0 22 20" width="18" height="17" aria-hidden="true"><path d="M11 1.5 L20.5 18.5 H1.5 Z" fill="${fill}" stroke="${isChecked ? "#15803d" : "#a16207"}" stroke-width="1.2" stroke-linejoin="round"/><text x="11" y="16.2" text-anchor="middle" font-size="11.5" font-weight="900" fill="${textFill}">!</text></svg>`;
   } else if (info.key === "em_devolucao") {
     const fill = isChecked ? "#16a34a" : "#d97706";
-    svg = `<svg viewBox="0 0 22 20" width="19" height="17" aria-hidden="true"><rect x="2" y="4" width="13" height="12" rx="2" fill="${fill}"/><path d="M2 8 H15 M8.5 4 V8" stroke="#ffffff" stroke-width="1.2" opacity="0.8"/><path d="M20 10 H12 M15 7 L12 10 L15 13" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  } else if (info.key === "disputa") {
+    const stroke = isChecked ? "#15803d" : "#b45309";
+    svg = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/><path d="M2 8 H22 M12 3 V8" stroke="#ffffff" stroke-width="1.4" opacity="0.85"/><path d="M9.5 12.2 H14.5 C16.5 12.2 16.5 17 14.5 17 H10.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><path d="M11.8 10 L9 12.2 L11.8 14.4" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  } else if (info.key === "disputa" || info.key === "extraviado_pago") {
     const fill = isChecked ? "#16a34a" : "#64748b";
     svg = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 1.8 L14.4 3.4 L17.3 3.1 L18.6 5.7 L21.2 7 L20.9 9.9 L22.5 12.3 L20.9 14.7 L21.2 17.6 L18.6 18.9 L17.3 21.5 L14.4 21.2 L12 22.8 L9.6 21.2 L6.7 21.5 L5.4 18.9 L2.8 17.6 L3.1 14.7 L1.5 12.3 L3.1 9.9 L2.8 7 L5.4 5.7 L6.7 3.1 L9.6 3.4 Z" fill="${fill}"/><path d="M8.2 12.4 L10.8 15 L16 9.5" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }

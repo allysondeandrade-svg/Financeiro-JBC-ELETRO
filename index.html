@@ -732,7 +732,7 @@
         </div>
         <div class="kpi-card" data-ret-status="em_devolucao" style="cursor:pointer"
           title="Filtrar somente Em Devolução">
-          <span class="kpi-label">Em Devolução (↩)</span>
+          <span class="kpi-label" style="display:inline-flex;align-items:center;gap:5px">Em Devolução <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3" fill="#d97706" stroke="#b45309" stroke-width="1.2"/><path d="M2 8 H22 M12 3 V8" stroke="#ffffff" stroke-width="1.4" opacity="0.85"/><path d="M9.5 12.2 H14.5 C16.5 12.2 16.5 17 14.5 17 H10.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><path d="M11.8 10 L9 12.2 L11.8 14.4" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <strong class="kpi-value" id="ret-kpi-emdev" style="color:#ca8a04">0</strong>
         </div>
       </div>
@@ -978,7 +978,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261230e"></script>
+  <script src="app.js?v=20261230f"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });
