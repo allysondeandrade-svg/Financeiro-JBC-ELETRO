@@ -318,7 +318,7 @@ function buildSummaryFromOrders(orders) {
     const preco = Number(o.preco || 0);
     const rec = Number(o.recebido || 0);
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
-    const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+    const isCanceled = rec <= 0 || (retInfo && /aprovada|autorizada|reembolso/i.test(String(retInfo.status || "")));
 
     // Custo dos produtos e Custo logistico (Entrega Direta/Flex nao paga Entrega Local)
     const skuK = String(o.produto || "").trim().toLowerCase();
@@ -1891,7 +1891,11 @@ function loadFromLocalStorage() {
     if (savedReturns) {
       const parsed = JSON.parse(savedReturns);
       if (parsed && typeof parsed === "object") {
-        state.returnsMap = parsed;
+        const filtered = {};
+        Object.entries(parsed).forEach(([k, v]) => {
+          if (v && !isBuyerCanceledReturnStatus(v.status)) filtered[k] = v;
+        });
+        state.returnsMap = filtered;
         const rCount = Object.keys(state.returnsMap).length;
         const statusRet = document.getElementById("status-returns");
         if (statusRet && rCount > 0) {
@@ -2386,7 +2390,9 @@ async function loadOrdersFromGoogleSheet(silent = false) {
     }
     if (Array.isArray(data.returnsList) && data.returnsList.length > 0) {
       data.returnsList.forEach(r => {
-        if (r.pedido) state.returnsMap[r.pedido] = r;
+        if (r.pedido && !isBuyerCanceledReturnStatus(r.status)) {
+          state.returnsMap[r.pedido] = r;
+        }
       });
       const rCount = Object.keys(state.returnsMap).length;
       const statusRet = document.getElementById("status-returns");
@@ -2784,7 +2790,7 @@ function renderDetailOrdersTable(allOrders) {
     const preco = Number(o.preco || 0);
     const rec = Number(o.recebido || 0);
     const retInfo = state.returnsMap[o.pedido];
-    const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+    const isCanceled = rec <= 0 || (retInfo && /aprovada|autorizada|reembolso/i.test(String(retInfo.status || "")));
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
     const platFeeVal = preco > 0 ? Math.max(0, preco - rec) : 0;
     const platFeePct = preco > 0 ? (platFeeVal / preco) * 100 : 0;
@@ -4217,10 +4223,25 @@ document.getElementById("btn-backfill-upseller-sku")?.addEventListener("click", 
 // =========================================================
 // DEVOLUCOES (SHOPEE E OUTRAS PLATAFORMAS)
 // =========================================================
+function normalizeReturnStatusLabel(status) {
+  const raw = String(status || "").trim();
+  const norm = normalizeHeader(raw);
+  if (norm.includes("disputa") && (norm.includes("aprovada") || norm.includes("ganha"))) {
+    return "Disputa Aprovada";
+  }
+  if (norm === "aprovada" || norm === "autorizada") {
+    return "Autorizada";
+  }
+  if (norm.includes("emdevolucao")) {
+    return "Em devolução";
+  }
+  return raw || "Autorizada";
+}
+
 function getReturnBadgeInfo(status) {
   const norm = normalizeHeader(status || "");
-  if (norm.includes("disputa") && norm.includes("aprovada")) {
-    return { key: "disputa", icon: "👍", cls: "return-badge-green", label: "Disputa aprovada" };
+  if (norm.includes("disputa") && (norm.includes("aprovada") || norm.includes("ganha"))) {
+    return { key: "disputa", icon: "👍", cls: "return-badge-green", label: "Disputa Aprovada" };
   }
   if (norm.includes("cancelada")) {
     return { key: "cancelada", icon: "👍", cls: "return-badge-purple", label: "Solicitação cancelada pelo comprador" };
@@ -4228,8 +4249,8 @@ function getReturnBadgeInfo(status) {
   if (norm.includes("emdevolucao") || norm.includes("devolucao")) {
     return { key: "em_devolucao", icon: "↩", cls: "return-badge-yellow", label: "Em devolução" };
   }
-  if (norm.includes("aprovada")) {
-    return { key: "aprovada", icon: "!", cls: "return-badge-yellow", label: "Aprovada" };
+  if (norm.includes("aprovada") || norm.includes("autorizada")) {
+    return { key: "aprovada", icon: "!", cls: "return-badge-yellow", label: "Autorizada" };
   }
   return { key: "aprovada", icon: "!", cls: "return-badge-yellow", label: status || "Devolução" };
 }
@@ -4390,6 +4411,15 @@ function parseMlReturnsFromRows(rows, headerInfo, fileName) {
   return count;
 }
 
+function isBuyerCanceledReturnStatus(status) {
+  const norm = String(status || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  return norm.includes("solicitacao cancelada pelo comprador");
+}
+
 function parseReturnsFromRows(rows, headerInfo, fileName) {
   const h = headerInfo.headers;
   const idxPed = colIndexByHeader(h, ["iddopedido"]);
@@ -4406,6 +4436,10 @@ function parseReturnsFromRows(rows, headerInfo, fileName) {
     const ped = cleanOrderId(row[idxPed !== -1 ? idxPed : 1]);
     if (!ped) continue;
     const status = String(row[idxStatus !== -1 ? idxStatus : 11] || "").trim();
+    if (isBuyerCanceledReturnStatus(status)) {
+      delete state.returnsMap[ped];
+      continue;
+    }
     const solucao = String(row[idxSolucao !== -1 ? idxSolucao : 14] || "").trim();
     const motivo = String(row[idxMotivo !== -1 ? idxMotivo : 15] || "").trim();
     const valorPlanilha = idxValor !== -1 ? parseNumber(row[idxValor]) : 0;
@@ -4558,6 +4592,7 @@ const DEFAULT_RETURNS_COLUMNS = [
   { key: "status", label: "Status da Devolução / Reembolso" },
   { key: "solucao", label: "Solução" },
   { key: "motivo", label: "Motivo da Devolução" },
+  { key: "observacao", label: "Observação" },
   { key: "valorFinal", label: "Valor Final" },
   { key: "inOrders", label: "Na Lista?" },
   { key: "check", label: "Check" }
@@ -4604,7 +4639,7 @@ let _draggedRetColKey = null;
 function renderReturnsPage() {
   const tbody = document.getElementById("returns-tbody");
   const countBadge = document.getElementById("returns-count");
-  const allRets = Object.values(state.returnsMap || {});
+  const allRets = Object.values(state.returnsMap || {}).filter(r => !isBuyerCanceledReturnStatus(r.status));
   if (countBadge) countBadge.textContent = allRets.length;
   if (!tbody) return;
 
@@ -4675,7 +4710,7 @@ function renderReturnsPage() {
     if (presenceFilter === "in_orders" && !r.inOrders) return false;
     if (presenceFilter === "only_returns" && r.inOrders) return false;
     if (q) {
-      const hay = `${r.pedido} ${r.sku} ${r.plataforma} ${r.status} ${r.solucao} ${r.motivo}`.toLowerCase();
+      const hay = `${r.pedido} ${r.sku} ${r.plataforma} ${r.status} ${r.solucao} ${r.motivo} ${r.observacao || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -4699,18 +4734,53 @@ function renderReturnsPage() {
     return;
   }
 
+  const BASE_RETURN_STATUSES = [
+    "Autorizada",
+    "Disputa Aprovada",
+    "Em devolução"
+  ];
+  const statusOptions = Array.from(new Set([
+    ...BASE_RETURN_STATUSES,
+    ...allRets.map(x => normalizeReturnStatusLabel(x.status)).filter(Boolean)
+  ]));
+
+  const BASE_RETURN_MOTIVOS = [
+    "Arrependimento / Mudou de ideia",
+    "Produto com defeito",
+    "Produto avariado no transporte",
+    "Produto incorreto / diferente do anunciado",
+    "Não recebeu o pedido",
+    "Peça faltando / incompleto"
+  ];
+  const motivoOptions = Array.from(new Set([
+    ...allRets.map(x => String(x.motivo || "").trim()).filter(m => m && m !== "-"),
+    ...BASE_RETURN_MOTIVOS
+  ])).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+  const escOpt = s => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
   tbody.innerHTML = filtered.map(r => {
     const prevMonthBadge = !r.inOrders
       ? ` <span class="return-badge ${r.checked ? "return-badge-green" : "return-badge-orange"}" style="${r.checked ? "background:#16a34a;color:#fff" : ""}" title="${r.checked ? "Conferido ✓ — Mês anterior" : "Pedido liberado em mês anterior e reembolsado neste mês"}">📅</span>`
       : "";
+    const curStatus = normalizeReturnStatusLabel(r.status);
+    const curMotivo = String(r.motivo || "").trim();
+    const statusSelectHtml = `<select class="inline-edit" data-return-status-edit="${r.pedido}" style="min-width:155px;max-width:210px;padding:4px 6px;font-size:12.5px" title="Alterar status da devolução">
+      ${statusOptions.map(opt => `<option value="${escOpt(opt)}"${opt === curStatus ? " selected" : ""}>${escOpt(opt)}</option>`).join("")}
+    </select>`;
+    const motivoSelectHtml = `<select class="inline-edit" data-return-motivo-edit="${r.pedido}" style="min-width:170px;max-width:260px;padding:4px 6px;font-size:12.5px" title="Alterar motivo da devolução">
+      <option value=""${!curMotivo || curMotivo === "-" ? " selected" : ""}>— Sem motivo —</option>
+      ${motivoOptions.map(opt => `<option value="${escOpt(opt)}"${opt === curMotivo ? " selected" : ""}>${escOpt(opt)}</option>`).join("")}
+    </select>`;
     const cellMap = {
       selo: `<td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>`,
       pedido: `<td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`,
       plataforma: `<td><button type="button" class="exec-detail-btn" data-jump-return-plat="${r.plataforma}" data-jump-return-ped="${r.pedido}" title="Abrir ${r.plataforma} filtrado neste pedido">${r.plataforma}</button></td>`,
       sku: `<td><strong>${r.sku}</strong></td>`,
-      status: `<td>${r.status || "-"}</td>`,
+      status: `<td>${statusSelectHtml}</td>`,
       solucao: `<td>${r.solucao || "-"}</td>`,
-      motivo: `<td style="text-align:left">${r.motivo || "-"}</td>`,
+      motivo: `<td style="text-align:left">${motivoSelectHtml}</td>`,
+      observacao: `<td><input type="text" class="inline-edit" data-return-obs-edit="${r.pedido}" value="${escOpt(r.observacao || "")}" placeholder="Adicionar observação..." style="min-width:160px;width:100%;padding:4px 6px;font-size:12.5px" title="Observação sobre a devolução" /></td>`,
       valorFinal: `<td><input type="text" class="inline-edit num-input ${r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${formatBRL(r.valorFinal)}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza Devoluções Mês Anterior)" /></td>`,
       inOrders: `<td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>`,
       check: `<td style="text-align:center"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a" title="Marcar devolução como conferida" /></td>`
@@ -4779,6 +4849,42 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
   const cb = e.target.closest("input[data-return-check-box]");
   if (cb) {
     toggleReturnChecked(cb.dataset.returnCheckBox);
+    return;
+  }
+  const statusSel = e.target.closest("select[data-return-status-edit]");
+  if (statusSel) {
+    const ped = statusSel.dataset.returnStatusEdit;
+    if (ped && state.returnsMap && state.returnsMap[ped]) {
+      state.returnsMap[ped].status = statusSel.value;
+      saveToLocalStorage();
+      syncReturnsToGoogleSheet();
+      renderReturnsPage();
+      renderOverviewPage();
+      if (state.activePlatform) renderPlatformDetail();
+    }
+    return;
+  }
+  const motivoSel = e.target.closest("select[data-return-motivo-edit]");
+  if (motivoSel) {
+    const ped = motivoSel.dataset.returnMotivoEdit;
+    if (ped && state.returnsMap && state.returnsMap[ped]) {
+      state.returnsMap[ped].motivo = motivoSel.value;
+      saveToLocalStorage();
+      syncReturnsToGoogleSheet();
+      renderReturnsPage();
+      renderOverviewPage();
+      if (state.activePlatform) renderPlatformDetail();
+    }
+    return;
+  }
+  const obsInp = e.target.closest("input[data-return-obs-edit]");
+  if (obsInp) {
+    const ped = obsInp.dataset.returnObsEdit;
+    if (ped && state.returnsMap && state.returnsMap[ped]) {
+      state.returnsMap[ped].observacao = obsInp.value.trim();
+      saveToLocalStorage();
+      syncReturnsToGoogleSheet();
+    }
     return;
   }
   const valInp = e.target.closest("input[data-return-val-edit]");
@@ -5433,10 +5539,12 @@ document.getElementById("detail-orders-tbody")?.addEventListener("click", e => {
 async function syncReturnsToGoogleSheet() {
   if (!state.gasUrl) return;
   try {
-    const items = Object.values(state.returnsMap || {}).map(r => ({
-      ...r,
-      mes: r.mes || state.activeMonth || "Dez26"
-    }));
+    const items = Object.values(state.returnsMap || {})
+      .filter(r => !isBuyerCanceledReturnStatus(r.status))
+      .map(r => ({
+        ...r,
+        mes: r.mes || state.activeMonth || "Dez26"
+      }));
     await fetch(state.gasUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -5580,7 +5688,7 @@ function computeGlobalRates(orders) {
     const preco = Number(o.preco || 0);
     const rec = Number(o.recebido || 0);
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
-    const isCanceled = rec <= 0 || (retInfo && /aprovada|reembolso/i.test(String(retInfo.status || "")));
+    const isCanceled = rec <= 0 || (retInfo && /aprovada|autorizada|reembolso/i.test(String(retInfo.status || "")));
     const isFacebook = String(o.marketplace || "").trim().toLowerCase() === "facebook";
     if (!isCanceled && !isFacebook && preco > 0) {
       fatEfetivado += preco;

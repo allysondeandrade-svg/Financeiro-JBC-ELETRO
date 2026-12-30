@@ -722,8 +722,8 @@
           <span class="kpi-label">Total de Devoluções</span>
           <strong class="kpi-value" id="ret-kpi-total">0</strong>
         </div>
-        <div class="kpi-card" data-ret-status="aprovada" style="cursor:pointer" title="Filtrar somente Aprovadas">
-          <span class="kpi-label">Aprovadas (!)</span>
+        <div class="kpi-card" data-ret-status="aprovada" style="cursor:pointer" title="Filtrar somente Autorizadas">
+          <span class="kpi-label">Autorizadas (!)</span>
           <strong class="kpi-value" id="ret-kpi-aprovada" style="color:#ca8a04">0</strong>
         </div>
         <div class="kpi-card" data-ret-status="disputa" style="cursor:pointer" title="Filtrar somente Disputa Aprovada">
@@ -734,11 +734,6 @@
           title="Filtrar somente Em Devolução">
           <span class="kpi-label">Em Devolução (↩)</span>
           <strong class="kpi-value" id="ret-kpi-emdev" style="color:#ca8a04">0</strong>
-        </div>
-        <div class="kpi-card" data-ret-status="cancelada" style="cursor:pointer"
-          title="Filtrar somente Cancelada Comprador">
-          <span class="kpi-label">Cancelada Comprador (👍)</span>
-          <strong class="kpi-value" id="ret-kpi-cancelada" style="color:#7c3aed">0</strong>
         </div>
       </div>
 
@@ -753,10 +748,9 @@
           </select>
           <select id="filter-return-status" class="input">
             <option value="">Todos os Status</option>
-            <option value="aprovada">Aprovada</option>
-            <option value="disputa">Disputa aprovada</option>
+            <option value="aprovada">Autorizada</option>
+            <option value="disputa">Disputa Aprovada</option>
             <option value="em_devolucao">Em devolução</option>
-            <option value="cancelada">Solicitação cancelada</option>
           </select>
           <select id="filter-return-presence" class="input">
             <option value="">Todos os pedidos</option>
@@ -927,7 +921,7 @@
   <datalist id="sku-datalist"></datalist>
 
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261229c"></script>
+  <script src="app.js?v=20261230b"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });
