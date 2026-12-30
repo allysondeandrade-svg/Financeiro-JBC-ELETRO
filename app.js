@@ -1389,20 +1389,77 @@ document.getElementById("btn-process").addEventListener("click", async () => {
   const onlyNew = document.getElementById("chk-only-new-orders")?.checked !== false;
   let rowsToProcess = state.incomeRows;
   let skippedExisting = 0;
+  const changedExisting = [];
   if (onlyNew && state.existingOrders.size > 0) {
+    const existingByPed = {};
+    (state.processedOrders || []).forEach(o => {
+      if (o.pedido && !existingByPed[o.pedido]) existingByPed[o.pedido] = o;
+    });
+    const seenChanged = new Set();
     rowsToProcess = state.incomeRows.filter(r => {
       if (state.existingOrders.has(r.pedido)) {
         skippedExisting++;
+        const ex = existingByPed[r.pedido];
+        if (ex && !seenChanged.has(r.pedido)) {
+          const m10 = state.m10AppliedMap && state.m10AppliedMap[r.pedido];
+          const ep = state.envioProprioApplied && state.envioProprioApplied[r.pedido];
+          const compareBase = m10 && m10.originalRecebido !== undefined
+            ? Number(m10.originalRecebido)
+            : (ep && ep.originalRecebido !== undefined ? Number(ep.originalRecebido) : Number(ex.recebido || 0));
+          const newRec = Number(r.recebido || 0);
+          if (Math.abs(newRec - compareBase) > 0.01) {
+            seenChanged.add(r.pedido);
+            changedExisting.push({
+              order: ex,
+              pedido: r.pedido,
+              plataforma: ex.marketplace || r.platform || "",
+              oldRec: compareBase,
+              newRec
+            });
+          }
+        }
         return false;
       }
       return true;
     });
+
+    if (changedExisting.length > 0) {
+      const preview = changedExisting.slice(0, 15).map(c =>
+        `• ${c.pedido} (${c.plataforma}): ${formatBRL(c.oldRec)} → ${formatBRL(c.newRec)}`
+      ).join("\n");
+      const extra = changedExisting.length > 15 ? `\n... e mais ${changedExisting.length - 15} pedido(s).` : "";
+      const msg = `Foram encontrados ${changedExisting.length} pedido(s) já existentes com alteração no valor Recebido:\n\n${preview}${extra}\n\nDeseja atualizar esses valores automaticamente na planilha e no Google Sheets?`;
+      if (confirm(msg)) {
+        changedExisting.forEach(c => {
+          const order = c.order;
+          order.recebido = c.newRec;
+          const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+          const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
+          order.custoUnit = custoUnit;
+          order.lucroBruto = order.recebido - (order.unid * custoUnit);
+          order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+          order.lucroLiq = order.lucroBruto - order.comissao;
+          order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+          queueOrderSaveToSheet(order, { recebido: c.newRec });
+        });
+        saveToLocalStorage();
+        renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+        renderOverviewPage();
+        if (state.activePlatform) renderPlatformDetail();
+        appendLog(`[Revisão] ${changedExisting.length} pedido(s) tiveram o Recebido atualizado automaticamente.`);
+      }
+    }
+
     if (skippedExisting > 0) {
       appendLog(`[Filtro] ${skippedExisting} pedido(s) já existente(s) na planilha foram ignorados (adicionando apenas ${rowsToProcess.length} novo(s)).`);
     }
     if (rowsToProcess.length === 0) {
-      appendLog("[OK] Todos os pedidos deste arquivo já estão gravados na planilha. Nenhum pedido novo para adicionar.");
-      showPopup("Tudo atualizado", `Todos os ${skippedExisting} pedidos já estavam gravados na aba ${state.activeMonth}. Nenhum pedido novo foi adicionado.`);
+      if (changedExisting.length === 0) {
+        appendLog("[OK] Todos os pedidos deste arquivo já estão gravados na planilha. Nenhum pedido novo para adicionar.");
+        showPopup("Tudo atualizado", `Todos os ${skippedExisting} pedidos já estavam gravados na aba ${state.activeMonth} e nenhum valor mudou.`);
+      } else {
+        showPopup("Revisão concluída", `Nenhum pedido novo para adicionar. ${changedExisting.length} pedido(s) com diferença de valor foram revisados.`);
+      }
       return;
     }
   }
@@ -7695,20 +7752,22 @@ function bindChecklistDragAndDrop() {
   const chkTbody = document.getElementById("checklist-tbody");
   if (chkTbody) {
     chkTbody.addEventListener("dragover", e => {
-      const cell = e.target.closest("[data-chk-platform]");
-      if (!cell) return;
+      const td = e.target.closest("td");
+      const cell = e.target.closest("[data-chk-platform]") || (td && td.querySelector("[data-chk-platform]"));
+      if (!cell || !td) return;
       e.preventDefault();
-      cell.classList.add("drop-hover");
+      td.classList.add("drop-hover");
     });
     chkTbody.addEventListener("dragleave", e => {
-      const cell = e.target.closest("[data-chk-platform]");
-      if (cell) cell.classList.remove("drop-hover");
+      const td = e.target.closest("td");
+      if (td && !td.contains(e.relatedTarget)) td.classList.remove("drop-hover");
     });
     chkTbody.addEventListener("drop", e => {
-      const cell = e.target.closest("[data-chk-platform]");
-      if (!cell) return;
+      const td = e.target.closest("td");
+      const cell = e.target.closest("[data-chk-platform]") || (td && td.querySelector("[data-chk-platform]"));
+      if (!cell || !td) return;
       e.preventDefault();
-      cell.classList.remove("drop-hover");
+      td.classList.remove("drop-hover");
       const files = e.dataTransfer && e.dataTransfer.files;
       const cellInput = document.getElementById("checklist-cell-file-input");
       if (!files || !files.length || !cellInput) return;
