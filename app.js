@@ -4835,7 +4835,10 @@ function renderReturnsPage() {
       <option value=""${!curMotivo || curMotivo === "-" ? " selected" : ""}>— Sem motivo —</option>
       ${motivoOptions.map(opt => `<option value="${escOpt(opt)}"${opt === curMotivo ? " selected" : ""}>${escOpt(opt)}</option>`).join("")}
     </select>`;
-    const valorDisplay = isEmDevBlank ? "R$      " : formatBRL(r.valorFinal);
+    const valorDisplay = isEmDevBlank ? "-" : formatBRL(r.valorFinal);
+    const valorStyle = isDisputaAprov
+      ? "width:105px;text-align:right;color:#16a34a;font-weight:700"
+      : "width:105px;text-align:right";
     const cellMap = {
       selo: `<td style="white-space:nowrap">${renderReturnBadgeHtml(r)}${prevMonthBadge}</td>`,
       pedido: `<td><span class="pedido-cell"><code>${r.pedido}</code>${r.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${r.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`,
@@ -4845,7 +4848,7 @@ function renderReturnsPage() {
       solucao: `<td>${r.solucao || "-"}</td>`,
       motivo: `<td style="text-align:left">${motivoSelectHtml}</td>`,
       observacao: `<td><input type="text" class="inline-edit" data-return-obs-edit="${r.pedido}" value="${escOpt(r.observacao || "")}" placeholder="Adicionar observação..." style="min-width:160px;width:100%;padding:4px 6px;font-size:12.5px" title="Observação sobre a devolução" /></td>`,
-      valorFinal: `<td><input type="text" class="inline-edit num-input ${!isEmDevBlank && r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${valorDisplay}" style="width:105px;text-align:right" title="Clique para ajustar o valor da devolução (atualiza também a planilha da plataforma)" /></td>`,
+      valorFinal: `<td><input type="text" class="inline-edit num-input ${!isEmDevBlank && !isDisputaAprov && r.valorFinal < 0 ? "num-neg" : ""}" data-return-val-edit="${r.pedido}" value="${valorDisplay}" style="${valorStyle}" title="Clique para ajustar o valor da devolução (atualiza também a planilha da plataforma)" /></td>`,
       inOrders: `<td>${r.inOrders ? '<span style="color:#16a34a;font-weight:700">Sim</span>' : '<span style="color:#ea580c;font-weight:700">📅 Mês anterior</span>'}</td>`,
       check: `<td style="text-align:center;white-space:nowrap"><input type="checkbox" data-return-check-box="${r.pedido}" ${r.checked ? "checked" : ""} style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a;vertical-align:middle" title="Marcar devolução como conferida" /> <button type="button" data-return-delete="${r.pedido}" style="border:none;background:transparent;cursor:pointer;font-size:14px;padding:2px 4px;vertical-align:middle;opacity:0.7" title="Remover pedido das devoluções">🗑️</button></td>`
     };
