@@ -4467,7 +4467,12 @@ function parseMlReturnsFromRows(rows, headerInfo, fileName) {
       }
     }
 
-    state.returnsMap[g.pedido] = {
+    if (isBuyerCanceledReturnStatus(mappedStatus)) {
+      delete state.returnsMap[g.pedido];
+      return;
+    }
+
+    mergeReturnEntry(g.pedido, {
       pedido: g.pedido,
       plataforma: g.plataforma,
       status: mappedStatus,
@@ -4475,7 +4480,7 @@ function parseMlReturnsFromRows(rows, headerInfo, fileName) {
       motivo: translateMlReason(g.reason) || (g.statusDetail ? `Reembolso (${g.statusDetail})` : "Reembolso Mercado Livre"),
       sku: "",
       valorPlanilha: g.amount > 0 ? -Math.abs(g.amount) : (g.opAmount || 0)
-    };
+    });
     count++;
   });
 
@@ -4492,6 +4497,27 @@ function parseMlReturnsFromRows(rows, headerInfo, fileName) {
   renderReturnsPage();
   if (state.activePlatform) renderPlatformDetail();
   return count;
+}
+
+function mergeReturnEntry(ped, incoming) {
+  const prev = state.returnsMap && state.returnsMap[ped];
+  if (!prev) {
+    state.returnsMap[ped] = { ...incoming };
+    return;
+  }
+  state.returnsMap[ped] = {
+    ...prev,
+    ...incoming,
+    checked: Boolean(prev.checked),
+    observacao: prev.observacao || incoming.observacao || "",
+    status: prev.statusManual ? prev.status : incoming.status,
+    statusManual: Boolean(prev.statusManual),
+    motivo: prev.motivoManual ? prev.motivo : (incoming.motivo || prev.motivo || ""),
+    motivoManual: Boolean(prev.motivoManual),
+    valorPlanilha: prev.valorManual ? prev.valorPlanilha : incoming.valorPlanilha,
+    valorManual: Boolean(prev.valorManual),
+    sku: prev.sku || incoming.sku || ""
+  };
 }
 
 function isBuyerCanceledReturnStatus(status) {
@@ -4528,7 +4554,7 @@ function parseReturnsFromRows(rows, headerInfo, fileName) {
     const valorPlanilha = idxValor !== -1 ? parseNumber(row[idxValor]) : 0;
     const skuPlanilha = idxSkuCol !== -1 ? String(row[idxSkuCol] || "").trim() : "";
 
-    state.returnsMap[ped] = {
+    mergeReturnEntry(ped, {
       pedido: ped,
       plataforma: detectedPlat,
       status,
@@ -4536,7 +4562,7 @@ function parseReturnsFromRows(rows, headerInfo, fileName) {
       motivo,
       sku: skuPlanilha,
       valorPlanilha
-    };
+    });
     count++;
   }
 
@@ -4956,6 +4982,7 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
     const ped = statusSel.dataset.returnStatusEdit;
     if (ped && state.returnsMap && state.returnsMap[ped]) {
       state.returnsMap[ped].status = statusSel.value;
+      state.returnsMap[ped].statusManual = true;
       if (getReturnBadgeInfo(statusSel.value).key === "em_devolucao") {
         state.returnsMap[ped].valorPlanilha = 0;
         state.returnsMap[ped].valorManual = false;
@@ -4986,6 +5013,7 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
     const ped = motivoSel.dataset.returnMotivoEdit;
     if (ped && state.returnsMap && state.returnsMap[ped]) {
       state.returnsMap[ped].motivo = motivoSel.value;
+      state.returnsMap[ped].motivoManual = true;
       saveToLocalStorage();
       syncReturnsToGoogleSheet();
       renderReturnsPage();
