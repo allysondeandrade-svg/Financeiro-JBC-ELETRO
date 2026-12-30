@@ -5340,10 +5340,13 @@ function renderChecklistPage() {
       const cnt = importedCount || (entryObj ? entryObj.count : 0);
       const dt = (entryObj && (entryObj.fileDateStr || entryObj.maxStr)) || "";
       return `<td>
-        <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para subir uma nova planilha">
-          <span class="chk-cell-status ok">Importado (${cnt})</span>
-          ${dt ? `<span class="chk-cell-date">até ${dt}</span>` : ""}
-        </button>
+        <div class="chk-cell-wrap">
+          <button type="button" class="chk-cell-btn" data-chk-platform="${platName}" data-chk-kind="${kind}" title="Clique para subir uma nova planilha">
+            <span class="chk-cell-status ok">Importado (${cnt})</span>
+            ${dt ? `<span class="chk-cell-date">até ${dt}</span>` : ""}
+          </button>
+          <button type="button" class="chk-eye-btn" data-chk-view-platform="${platName}" data-chk-view-kind="${kind}" title="Visualizar e pesquisar pedidos desta planilha" aria-label="Visualizar planilha">👁️</button>
+        </div>
       </td>`;
     }
     return `<td>
@@ -7824,4 +7827,124 @@ document.addEventListener("mouseout", e => {
   if (!wrap || wrap.contains(e.relatedTarget)) return;
   const pop = wrap.querySelector(".recebido-popover");
   if (pop) pop.style.display = "none";
+});
+
+
+// Visualizador leve de planilhas importadas no Checklist (usa dados ja em memoria)
+let _chkViewerCtx = { platName: "", kind: "sales", rows: [] };
+
+function renderChecklistViewerRows() {
+  const tbody = document.getElementById("chk-viewer-tbody");
+  const countEl = document.getElementById("chk-viewer-count");
+  const q = (document.getElementById("chk-viewer-search")?.value || "").trim().toLowerCase();
+  if (!tbody) return;
+  const rows = _chkViewerCtx.rows || [];
+  const filtered = q ? rows.filter(r => r._hay.includes(q)) : rows;
+  const shown = filtered.slice(0, 80);
+  if (countEl) {
+    countEl.textContent = filtered.length > shown.length
+      ? `Mostrando ${shown.length} de ${filtered.length} registros (use a busca para filtrar)`
+      : `${filtered.length} registro(s)`;
+  }
+  if (!shown.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">Nenhum pedido encontrado.</td></tr>`;
+    return;
+  }
+  if (_chkViewerCtx.kind === "returns") {
+    tbody.innerHTML = shown.map(r => `<tr>
+      <td><code>${r.pedido}</code></td>
+      <td><strong>${r.sku || "-"}</strong></td>
+      <td>${r.status || "-"}</td>
+      <td>${r.motivo || "-"}</td>
+      <td class="${r.valor < 0 ? "num-neg" : ""}"><strong>${formatBRL(r.valor)}</strong></td>
+      <td>${r.observacao || "-"}</td>
+    </tr>`).join("");
+  } else {
+    tbody.innerHTML = shown.map(r => `<tr>
+      <td><code>${r.pedido}</code></td>
+      <td>${r.data || "-"}</td>
+      <td><strong>${r.sku || "-"}</strong></td>
+      <td style="text-align:center">${r.unid}</td>
+      <td>${formatBRL(r.preco)}</td>
+      <td class="${r.recebido < 0 ? "num-neg" : ""}"><strong>${formatBRL(r.recebido)}</strong></td>
+      <td>${r.entrega || "-"}</td>
+    </tr>`).join("");
+  }
+}
+
+function openChecklistViewer(platName, kind) {
+  const overlay = document.getElementById("chk-viewer-overlay");
+  const titleEl = document.getElementById("chk-viewer-title");
+  const theadEl = document.getElementById("chk-viewer-thead");
+  const searchEl = document.getElementById("chk-viewer-search");
+  if (!overlay || !theadEl) return;
+
+  let rows = [];
+  if (kind === "returns") {
+    theadEl.innerHTML = "<th>Pedido</th><th>SKU</th><th>Status</th><th>Motivo</th><th>Valor</th><th>Observação</th>";
+    rows = Object.values(state.returnsMap || {})
+      .filter(r => r.plataforma === platName && !isBuyerCanceledReturnStatus(r.status))
+      .map(r => {
+        const status = normalizeReturnStatusLabel(r.status);
+        const motivo = normalizeReturnMotivo(r.motivo);
+        const valor = Number(r.valorPlanilha || 0);
+        return {
+          pedido: r.pedido || "",
+          sku: r.sku || "",
+          status,
+          motivo,
+          valor,
+          observacao: r.observacao || "",
+          _hay: `${r.pedido} ${r.sku} ${status} ${motivo} ${r.observacao || ""} ${valor}`.toLowerCase()
+        };
+      });
+  } else {
+    theadEl.innerHTML = "<th>Pedido</th><th>Data</th><th>SKU</th><th>Unid</th><th>Preço</th><th>Recebido</th><th>Entrega</th>";
+    rows = (state.processedOrders || [])
+      .filter(o => o.marketplace === platName)
+      .map(o => ({
+        pedido: o.pedido || "",
+        data: o.data || "",
+        sku: o.produto || "",
+        unid: Number(o.unid || 1),
+        preco: Number(o.preco || 0),
+        recebido: Number(o.recebido || 0),
+        entrega: o.entrega || "",
+        _hay: `${o.pedido} ${o.data || ""} ${o.produto || ""} ${o.entrega || ""} ${o.situacao || ""} ${o.recebido}`.toLowerCase()
+      }));
+  }
+
+  _chkViewerCtx = { platName, kind, rows };
+  if (titleEl) {
+    titleEl.textContent = `${platName} — ${kind === "returns" ? "Devoluções" : "Vendas"} (${rows.length})`;
+  }
+  if (searchEl) searchEl.value = "";
+  renderChecklistViewerRows();
+  overlay.hidden = false;
+  overlay.style.display = "flex";
+  searchEl?.focus();
+}
+
+function closeChecklistViewer() {
+  const overlay = document.getElementById("chk-viewer-overlay");
+  if (!overlay) return;
+  overlay.hidden = true;
+  overlay.style.display = "none";
+}
+
+document.addEventListener("click", e => {
+  const eyeBtn = e.target.closest("[data-chk-view-platform]");
+  if (eyeBtn) {
+    e.stopPropagation();
+    openChecklistViewer(eyeBtn.dataset.chkViewPlatform, eyeBtn.dataset.chkViewKind || "sales");
+    return;
+  }
+  if (e.target.closest("#btn-close-chk-viewer") || e.target.id === "chk-viewer-overlay") {
+    closeChecklistViewer();
+  }
+});
+
+document.getElementById("chk-viewer-search")?.addEventListener("input", renderChecklistViewerRows);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeChecklistViewer();
 });
