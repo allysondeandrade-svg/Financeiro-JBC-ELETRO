@@ -2786,7 +2786,7 @@ function renderDetailOrdersTable(allOrders) {
 
   tbody.innerHTML = list.map((o, listIdx) => {
     const globalIdx = state.processedOrders.indexOf(o);
-    const popDownClass = listIdx < 2 ? " popover-down" : "";
+    const popDownClass = listIdx < 6 ? " popover-down" : "";
     const preco = Number(o.preco || 0);
     const rec = Number(o.recebido || 0);
     const retInfo = state.returnsMap[o.pedido];
