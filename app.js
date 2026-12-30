@@ -7789,3 +7789,36 @@ ensureSkuListLoaded();
 if (state.gasUrl && typeof loadOrdersFromGoogleSheet === "function") {
   loadOrdersFromGoogleSheet(true);
 }
+
+
+// Posiciona popovers da tabela em position:fixed para nunca cortar no topo/rodape (mesmo com 1 linha)
+document.addEventListener("mouseover", e => {
+  const wrap = e.target.closest(".recebido-cell-wrap");
+  if (!wrap) return;
+  const pop = wrap.querySelector(".recebido-popover");
+  if (!pop) return;
+  pop.style.position = "fixed";
+  pop.style.display = "block";
+  pop.style.zIndex = "9999";
+  pop.style.bottom = "auto";
+  const rect = wrap.getBoundingClientRect();
+  const popW = pop.offsetWidth || 250;
+  const popH = pop.offsetHeight || 180;
+  let left = rect.left;
+  if (left + popW > window.innerWidth - 12) {
+    left = Math.max(12, window.innerWidth - popW - 12);
+  }
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const top = (spaceBelow >= popH + 12 || rect.top < popH + 12)
+    ? Math.min(window.innerHeight - popH - 8, rect.bottom + 6)
+    : Math.max(8, rect.top - popH - 6);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+});
+
+document.addEventListener("mouseout", e => {
+  const wrap = e.target.closest(".recebido-cell-wrap");
+  if (!wrap || wrap.contains(e.relatedTarget)) return;
+  const pop = wrap.querySelector(".recebido-popover");
+  if (pop) pop.style.display = "none";
+});
