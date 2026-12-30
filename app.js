@@ -841,7 +841,7 @@ document.getElementById("file-sales").addEventListener("change", async e => {
 // IMPORTACAO EM MASSA COM DETECCAO AUTOMATICA
 // =========================================================
 function detectPlatformFromFilename(fileName) {
-  const normFile = normalizeHeader(fileName.replace(/\.[^.]+$/, ""));
+  const normFile = normalizeHeader(fileName.replace(/\.[^.]+$/, "")).replace(/isabela/g, "izabela");
   // Ordena do nome mais longo para o mais curto para evitar falso positivo (ex: "Shopee JBC" antes de "Shopee")
   const sorted = [...state.platforms].sort((a, b) => b.name.length - a.name.length);
   for (const p of sorted) {
@@ -5454,7 +5454,7 @@ document.getElementById("checklist-file-m10")?.addEventListener("change", e => {
 function identifyPlanilhaFromFileName(fileName) {
   const low = String(fileName || "").toLowerCase();
   let loja = "JBC";
-  if (/\biza\b|izabela/.test(low)) loja = "Izabela";
+  if (/\biza\b|\bisa\b|izabela|isabela/.test(low)) loja = "Izabela";
   else if (/\bjere\b|jeremias/.test(low)) loja = "Jeremias";
   else if (/\bali\b|allyson/.test(low)) loja = "Allyson";
   else if (/\bjoh\b|johnathan/.test(low)) loja = "Johnathan";
