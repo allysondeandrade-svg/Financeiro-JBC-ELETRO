@@ -870,7 +870,10 @@
 
       <div class="checklist-base-row">
         <div class="checklist-base-card">
-          <h3>Base Oquesobra</h3>
+          <div style="display:flex;align-items:center;justify-content:center;gap:6px">
+            <h3>Base Oquesobra</h3>
+            <button type="button" class="chk-eye-btn" data-chk-view-base="oquesobra" title="Pesquisar pedidos na Base Oquesobra" aria-label="Visualizar Base Oquesobra"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
           <label class="checklist-upload-btn">
             <input type="file" id="checklist-file-oquesobra" accept=".xlsx,.xls,.csv" hidden />
             <span>Subir</span>
@@ -879,7 +882,10 @@
           <div class="checklist-base-date" id="chk-oquesobra-date">-</div>
         </div>
         <div class="checklist-base-card">
-          <h3>Base UpSeller</h3>
+          <div style="display:flex;align-items:center;justify-content:center;gap:6px">
+            <h3>Base UpSeller</h3>
+            <button type="button" class="chk-eye-btn" data-chk-view-base="upseller" title="Pesquisar pedidos na Base UpSeller" aria-label="Visualizar Base UpSeller"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
           <label class="checklist-upload-btn">
             <input type="file" id="checklist-file-upseller" accept=".xlsx,.xls,.csv" hidden />
             <span>Subir</span>
@@ -888,7 +894,10 @@
           <div class="checklist-base-date" id="chk-upseller-date">-</div>
         </div>
         <div class="checklist-base-card">
-          <h3>Base M10 Entregas</h3>
+          <div style="display:flex;align-items:center;justify-content:center;gap:6px">
+            <h3>Base M10 Entregas</h3>
+            <button type="button" class="chk-eye-btn" data-chk-view-base="m10" title="Pesquisar entregas na Base M10" aria-label="Visualizar Base M10"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
           <label class="checklist-upload-btn">
             <input type="file" id="checklist-file-m10" accept=".zip,.csv,.xlsx,.xls" multiple hidden />
             <span>Subir (.zip / .csv)</span>
@@ -997,7 +1006,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261230k"></script>
+  <script src="app.js?v=20261230l"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });

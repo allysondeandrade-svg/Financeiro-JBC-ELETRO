@@ -5345,7 +5345,7 @@ function renderChecklistPage() {
             <span class="chk-cell-status ok">Importado (${cnt})</span>
             ${dt ? `<span class="chk-cell-date">até ${dt}</span>` : ""}
           </button>
-          <button type="button" class="chk-eye-btn" data-chk-view-platform="${platName}" data-chk-view-kind="${kind}" title="Visualizar e pesquisar pedidos desta planilha" aria-label="Visualizar planilha">👁️</button>
+          <button type="button" class="chk-eye-btn" data-chk-view-platform="${platName}" data-chk-view-kind="${kind}" title="Visualizar e pesquisar pedidos desta planilha" aria-label="Visualizar planilha"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
         </div>
       </td>`;
     }
@@ -7859,6 +7859,28 @@ function renderChecklistViewerRows() {
       <td class="${r.valor < 0 ? "num-neg" : ""}"><strong>${formatBRL(r.valor)}</strong></td>
       <td>${r.observacao || "-"}</td>
     </tr>`).join("");
+  } else if (_chkViewerCtx.kind === "oquesobra") {
+    tbody.innerHTML = shown.map(r => `<tr>
+      <td><code>${r.pedido}</code></td>
+      <td>${r.loja || "-"}</td>
+      <td><strong>${r.sku || "-"}</strong></td>
+      <td style="text-align:center">${r.unid}</td>
+      <td>${formatBRL(r.preco)}</td>
+      <td class="${r.liqMkt < 0 ? "num-neg" : ""}"><strong>${formatBRL(r.liqMkt)}</strong></td>
+    </tr>`).join("");
+  } else if (_chkViewerCtx.kind === "upseller") {
+    tbody.innerHTML = shown.map(r => `<tr>
+      <td><code>${r.pedido}</code></td>
+      <td><strong>${r.sku || "-"}</strong></td>
+      <td>${r.entrega || "-"}</td>
+    </tr>`).join("");
+  } else if (_chkViewerCtx.kind === "m10") {
+    tbody.innerHTML = shown.map(r => `<tr>
+      <td><code>${r.pedido || "-"}</code></td>
+      <td><code>${r.rastreio || "-"}</code></td>
+      <td class="num-neg"><strong>-${formatBRL(Math.abs(r.freteM10 || 0))}</strong></td>
+      <td>${r.origem || "-"}</td>
+    </tr>`).join("");
   } else {
     tbody.innerHTML = shown.map(r => `<tr>
       <td><code>${r.pedido}</code></td>
@@ -7932,7 +7954,80 @@ function closeChecklistViewer() {
   overlay.style.display = "none";
 }
 
+function openChecklistBaseViewer(baseKey) {
+  const overlay = document.getElementById("chk-viewer-overlay");
+  const titleEl = document.getElementById("chk-viewer-title");
+  const theadEl = document.getElementById("chk-viewer-thead");
+  const searchEl = document.getElementById("chk-viewer-search");
+  if (!overlay || !theadEl) return;
+
+  let rows = [];
+  let title = "";
+  if (baseKey === "oquesobra") {
+    title = "Base Oquesobra";
+    theadEl.innerHTML = "<th>Pedido</th><th>Loja</th><th>SKU</th><th>Unid</th><th>Preço</th><th>Líq. Mkt</th>";
+    rows = Object.entries(state.salesMap || {}).map(([ped, s]) => ({
+      pedido: ped,
+      loja: s.loja || "",
+      sku: s.sku || "",
+      unid: Number(s.unid || 1),
+      preco: Number(s.preco || 0),
+      liqMkt: Number(s.liqMkt || 0),
+      _hay: `${ped} ${s.loja || ""} ${s.sku || ""} ${s.liqMkt || ""}`.toLowerCase()
+    }));
+  } else if (baseKey === "upseller") {
+    title = "Base UpSeller";
+    theadEl.innerHTML = "<th>Pedido</th><th>SKU (Armazém)</th><th>Entrega / Logística</th>";
+    const allPeds = new Set([
+      ...Object.keys(state.upsellerMap || {}),
+      ...Object.keys(state.upsellerSkuMap || {})
+    ]);
+    rows = Array.from(allPeds).map(ped => {
+      const entrega = (state.upsellerMap && state.upsellerMap[ped]) || "";
+      const sku = (state.upsellerSkuMap && state.upsellerSkuMap[ped]) || "";
+      return {
+        pedido: ped,
+        sku,
+        entrega,
+        _hay: `${ped} ${sku} ${entrega}`.toLowerCase()
+      };
+    });
+  } else if (baseKey === "m10") {
+    title = "Base M10 Entregas";
+    theadEl.innerHTML = "<th>Pedido</th><th>Rastreio</th><th>Frete M10</th><th>Tipo</th>";
+    const applied = Object.entries(state.m10AppliedMap || {}).map(([ped, m]) => ({
+      pedido: ped,
+      rastreio: m.rastreio || "",
+      freteM10: Number(m.freteM10 || 0),
+      origem: "Vinculado ao pedido",
+      _hay: `${ped} ${m.rastreio || ""} ${m.freteM10 || ""}`.toLowerCase()
+    }));
+    const avulsos = (state.m10Avulsos || []).map(a => ({
+      pedido: a.pedido || "-",
+      rastreio: a.rastreio || "",
+      freteM10: Number(a.valor || a.frete || 0),
+      origem: "Avulso",
+      _hay: `${a.pedido || ""} ${a.rastreio || ""} ${a.valor || a.frete || ""} avulso`.toLowerCase()
+    }));
+    rows = [...applied, ...avulsos];
+  }
+
+  _chkViewerCtx = { platName: title, kind: baseKey, rows };
+  if (titleEl) titleEl.textContent = `${title} (${rows.length})`;
+  if (searchEl) searchEl.value = "";
+  renderChecklistViewerRows();
+  overlay.hidden = false;
+  overlay.style.display = "flex";
+  searchEl?.focus();
+}
+
 document.addEventListener("click", e => {
+  const baseEye = e.target.closest("[data-chk-view-base]");
+  if (baseEye) {
+    e.stopPropagation();
+    openChecklistBaseViewer(baseEye.dataset.chkViewBase);
+    return;
+  }
   const eyeBtn = e.target.closest("[data-chk-view-platform]");
   if (eyeBtn) {
     e.stopPropagation();
