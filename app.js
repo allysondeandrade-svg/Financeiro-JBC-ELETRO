@@ -2435,6 +2435,7 @@ async function loadOrdersFromGoogleSheet(silent = false) {
       renderReturnsPage();
     }
     state.usingDemo = false;
+    fixZeroReceivedOrders(state.processedOrders);
     saveToLocalStorage();
     refreshUI();
     if (state.activePlatform) renderPlatformDetail();
@@ -2812,6 +2813,8 @@ function renderDetailOrdersTable(allOrders) {
     return;
   }
 
+  fixZeroReceivedOrders(state.processedOrders);
+
   const basePriceBySku = buildBasePriceBySku(state.processedOrders);
   const rates = computeGlobalRates(state.processedOrders);
   const { taxRate } = rates;
@@ -3127,6 +3130,30 @@ document.getElementById("btn-detail-clear-filters")?.addEventListener("click", (
   renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
 });
 
+function recalcOrderMetrics(order) {
+  const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+  const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
+  order.custoUnit = custoUnit;
+  const rec = Number(order.recebido || 0);
+  order.lucroBruto = rec <= 0 ? rec : (rec - (order.unid * custoUnit));
+  order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
+  order.lucroLiq = order.lucroBruto - order.comissao;
+  order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+}
+
+function fixZeroReceivedOrders(orders) {
+  if (!Array.isArray(orders)) return;
+  orders.forEach(o => {
+    const rec = Number(o.recebido || 0);
+    if (rec <= 0 && Number(o.lucroBruto || 0) < rec - 0.01) {
+      o.lucroBruto = rec;
+      o.comissao = rec < 0 ? rec : 0;
+      o.lucroLiq = o.lucroBruto - o.comissao;
+      o.margem = o.preco > 0 ? o.lucroLiq / o.preco : 0;
+    }
+  });
+}
+
 // Edicao inline -> recalcula regras e salva direto na planilha Google com barra de carregamento
 document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   const input = e.target.closest(".inline-edit");
@@ -3168,13 +3195,11 @@ document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   }
 
   // Recalcula Lucro Bruto, Comissao, Lucro Liq e Margem
-  const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
-  const custoUnit = mappedCost !== undefined ? mappedCost : (field === "produto" ? 0 : (order.custoUnit || 0));
-  order.custoUnit = custoUnit;
-  order.lucroBruto = order.recebido - (order.unid * custoUnit);
-  order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
-  order.lucroLiq = order.lucroBruto - order.comissao;
-  order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+  if (field === "produto") {
+    const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
+    order.custoUnit = mappedCost !== undefined ? mappedCost : 0;
+  }
+  recalcOrderMetrics(order);
 
   saveToLocalStorage();
   renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
@@ -4989,13 +5014,7 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
         const matchingOrders = (state.processedOrders || []).filter(o => o.pedido === ped);
         matchingOrders.forEach(order => {
           order.recebido = 0;
-          const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
-          const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
-          order.custoUnit = custoUnit;
-          order.lucroBruto = order.recebido - (order.unid * custoUnit);
-          order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
-          order.lucroLiq = order.lucroBruto - order.comissao;
-          order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+          recalcOrderMetrics(order);
           queueOrderSaveToSheet(order, { recebido: 0 });
         });
         renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
@@ -5045,13 +5064,7 @@ document.getElementById("returns-tbody")?.addEventListener("change", e => {
       const matchingOrders = (state.processedOrders || []).filter(o => o.pedido === ped);
       matchingOrders.forEach(order => {
         order.recebido = newVal;
-        const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
-        const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
-        order.custoUnit = custoUnit;
-        order.lucroBruto = order.recebido - (order.unid * custoUnit);
-        order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
-        order.lucroLiq = order.lucroBruto - order.comissao;
-        order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+        recalcOrderMetrics(order);
         queueOrderSaveToSheet(order, { recebido: newVal });
       });
 
@@ -8112,13 +8125,7 @@ let _valDiffItems = [];
 
 function applySingleOrderRecebido(order, newRec) {
   order.recebido = newRec;
-  const mappedCost = order.produto ? state.costMap[order.produto.toLowerCase()] : undefined;
-  const custoUnit = mappedCost !== undefined ? mappedCost : (order.custoUnit || 0);
-  order.custoUnit = custoUnit;
-  order.lucroBruto = order.recebido - (order.unid * custoUnit);
-  order.comissao = order.lucroBruto < 0 ? order.lucroBruto : order.lucroBruto * 0.25;
-  order.lucroLiq = order.lucroBruto - order.comissao;
-  order.margem = order.preco > 0 ? order.lucroLiq / order.preco : 0;
+  recalcOrderMetrics(order);
   queueOrderSaveToSheet(order, { recebido: newRec });
 }
 
