@@ -630,6 +630,7 @@
                 <label><input type="checkbox" data-status-opt="return" /> <span>Com devolução</span></label>
                 <label><input type="checkbox" data-status-opt="no_m10" /> <span>Sem M10 (🚚)</span></label>
                 <label><input type="checkbox" data-status-opt="envio_proprio" /> <span>Envio Próprio (🚚)</span></label>
+                <label><input type="checkbox" data-status-opt="valor_novo" /> <span>Valor Novo (?)</span></label>
               </div>
               <div style="display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0">
                 <button id="btn-detail-status-all" class="btn btn-secondary btn-sm" type="button" style="flex:1">Marcar
@@ -657,6 +658,8 @@
           </div>
         </div>
       </div>
+
+      <div id="detail-review-progress-wrap" style="margin-bottom:12px"></div>
 
       <!-- Tabela de Pedidos da Plataforma (Editavel + Ordenavel + Colunas Arrastaveis) -->
       <div class="table-card">
@@ -1049,7 +1052,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20270101k"></script>
+  <script src="app.js?v=20270101l"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => { });

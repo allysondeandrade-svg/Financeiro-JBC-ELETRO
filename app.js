@@ -314,6 +314,7 @@ function buildSummaryFromOrders(orders) {
   const { taxRate } = rates;
 
   orders.forEach(o => {
+    if (isGhostEmptyOrder(o)) return;
     const key = map[o.marketplace] ? o.marketplace : (state.platforms[0]?.name || "Shopee JBC");
     const row = map[key];
     if (!row) return;
@@ -2494,6 +2495,7 @@ async function loadOrdersFromGoogleSheet(silent = false) {
       renderReturnsPage();
     }
     state.usingDemo = false;
+    state.processedOrders = (state.processedOrders || []).filter(o => !isGhostEmptyOrder(o));
     fixZeroReceivedOrders(state.processedOrders);
     saveToLocalStorage();
     refreshUI();
@@ -2830,7 +2832,28 @@ function renderDetailOrdersTable(allOrders) {
     return false;
   };
 
-  let list = allOrders.filter(o => {
+  const cleanAllOrders = (allOrders || []).filter(o => !isGhostEmptyOrder(o));
+  const revWrap = document.getElementById("detail-review-progress-wrap");
+  if (revWrap) {
+    const totalToReviewEver = cleanAllOrders.filter(o => orderHasReviewFlag(o, isPlatformSku)).length;
+    const pendingCount = cleanAllOrders.filter(o => orderNeedsReview(o, isPlatformSku)).length;
+    const doneCount = Math.max(0, totalToReviewEver - pendingCount);
+    const pct = totalToReviewEver > 0 ? Math.round((doneCount / totalToReviewEver) * 100) : 100;
+    const activeStyle = state.detailOnlyReview
+      ? "outline:2px solid #3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,0.25)"
+      : "";
+    revWrap.innerHTML = totalToReviewEver > 0 ? `
+      <div id="btn-toggle-detail-review" role="button" tabindex="0" style="display:flex;align-items:center;gap:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;cursor:pointer;${activeStyle}" class="returns-progress-card" title="Clique para filtrar apenas os pedidos que precisam de revisão">
+        <span style="font-size:13px;font-weight:700;white-space:nowrap">Revisão: <strong style="color:${pendingCount === 0 ? "#16a34a" : "#f59e0b"}">${pendingCount} pendente(s)</strong> (${doneCount}/${totalToReviewEver} — ${pct}%)${state.detailOnlyReview ? " · Filtrando pendentes" : ""}</span>
+        <div style="flex:1;height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden">
+          <div style="width:${pct}%;height:100%;background:#16a34a;transition:width 0.25s ease"></div>
+        </div>
+      </div>
+    ` : "";
+  }
+
+  let list = cleanAllOrders.filter(o => {
+    if (state.detailOnlyReview && !orderNeedsReview(o, isPlatformSku)) return false;
     if (delivery && (o.entrega || "(Sem entrega)") !== delivery) return false;
     if (selectedStatuses.length > 0) {
       const entL = String(o.entrega || "").toLowerCase();
@@ -2845,6 +2868,7 @@ function renderDetailOrdersTable(allOrders) {
         if (st === "return") return !!state.returnsMap[o.pedido];
         if (st === "no_m10") return isDirectOrFlex && !hasM10 && !hasEP;
         if (st === "envio_proprio") return hasEP;
+        if (st === "valor_novo") return Boolean(o.pedido && getReviewLaterMap()[o.pedido]);
         return false;
       });
       if (!matchesAny) return false;
@@ -3059,7 +3083,11 @@ function renderDetailOrdersTable(allOrders) {
           const revLaterBadge = revLater
             ? `<button type="button" data-clear-review-later="${o.pedido}" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:none;background:#3b82f6;color:#ffffff;font-size:11.5px;font-weight:800;cursor:pointer;margin-left:3px;vertical-align:middle;line-height:1" title="Valor da Nova Planilha Atualizado | Antes: ${formatBRL(revLater.oldRec)} | Depois: ${formatBRL(revLater.newRec)} (clique para remover selo)">?</button>`
             : "";
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${missingFreightBadge}${revLaterBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          const isReviewed = Boolean(o.pedido && getReviewedOrdersMap()[o.pedido]);
+          const reviewedBadge = isReviewed
+            ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.38);background:transparent;color:rgba(255,255,255,0.58);font-size:10.5px;font-weight:800;margin-left:3px;vertical-align:middle;line-height:1" title="Pedido revisado">!</span>`
+            : "";
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${missingFreightBadge}${revLaterBadge}${reviewedBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
@@ -3291,6 +3319,7 @@ document.getElementById("detail-orders-tbody").addEventListener("change", e => {
   }
   recalcOrderMetrics(order);
 
+  if (order.pedido) markOrderReviewed(order.pedido);
   saveToLocalStorage();
   renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
   renderPlatformDetail();
@@ -8638,3 +8667,58 @@ document.addEventListener("click", e => {
     if (state.activePlatform) renderPlatformDetail();
   }
 })();
+
+
+// Filtro de linhas fantasmas (sem pedido, preco 0 e recebido 0) + Barra de Revisao de Pedidos
+function isGhostEmptyOrder(o) {
+  if (!o) return true;
+  const ped = String(o.pedido || "").trim();
+  const sku = String(o.produto || "").trim();
+  const noSku = !sku || sku === "(SKU não encontrado)";
+  return !ped && Number(o.preco || 0) === 0 && Number(o.recebido || 0) === 0 && noSku;
+}
+
+function getReviewedOrdersMap() {
+  if (!state.reviewedOrdersMap) {
+    try {
+      state.reviewedOrdersMap = JSON.parse(localStorage.getItem("jbc_reviewed_orders_v1") || "{}") || {};
+    } catch (_) {
+      state.reviewedOrdersMap = {};
+    }
+  }
+  return state.reviewedOrdersMap;
+}
+
+function markOrderReviewed(pedido) {
+  if (!pedido) return;
+  const map = getReviewedOrdersMap();
+  map[pedido] = true;
+  try {
+    localStorage.setItem("jbc_reviewed_orders_v1", JSON.stringify(map));
+  } catch (_) {}
+}
+
+function orderHasReviewFlag(o, isPlatformSkuFn) {
+  if (!o || !o.pedido) return false;
+  const revLater = Boolean(getReviewLaterMap()[o.pedido]);
+  const missingSku = typeof isMissingSku === "function" ? isMissingSku(o) : (!o.produto || o.produto === "(SKU não encontrado)");
+  const platSku = typeof isPlatformSkuFn === "function" ? isPlatformSkuFn(o) : Boolean(o.skuFromPlatform);
+  const entL = String(o.entrega || "").toLowerCase();
+  const isDirectOrFlex = entL.includes("entrega direta") || entL.includes("flex");
+  const hasM10 = Boolean(state.m10AppliedMap && state.m10AppliedMap[o.pedido]);
+  const hasEP = Boolean((state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]));
+  const missingM10 = isDirectOrFlex && !hasM10 && !hasEP;
+  return revLater || missingSku || platSku || missingM10;
+}
+
+function orderNeedsReview(o, isPlatformSkuFn) {
+  if (!orderHasReviewFlag(o, isPlatformSkuFn)) return false;
+  return !Boolean(getReviewedOrdersMap()[o.pedido]);
+}
+
+document.addEventListener("click", e => {
+  if (e.target.closest("#btn-toggle-detail-review")) {
+    state.detailOnlyReview = !state.detailOnlyReview;
+    if (state.activePlatform) renderPlatformDetail();
+  }
+});
