@@ -3417,23 +3417,18 @@ function renderOverviewPage() {
         ? `<img src="${avatarSrc}" alt="${u.user}" style="width:96px;height:96px;object-fit:contain;flex-shrink:0" />`
         : `<div style="width:96px;height:96px;border-radius:12px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;flex-shrink:0">${String(u.user || "?")[0]}</div>`;
       return `
-        <div class="kpi-card" data-user-commission-card="${u.user}" style="display:flex;align-items:center;gap:14px;padding:16px 18px;cursor:pointer" title="Clique para ver a comissão por plataforma de ${u.user}">
+        <div class="kpi-card" data-user-commission-card="${u.user}" style="display:flex;align-items:center;gap:14px;padding:16px 18px;cursor:pointer" title="Clique para ver o relatório e comissão por plataforma de ${u.user}">
           ${avatarHtml}
           <div style="flex:1;min-width:0">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
+            <div style="margin-bottom:4px">
               <strong style="font-size:16px">${u.user}</strong>
-              <span class="muted" style="font-size:12px">${u.qtd} un</span>
             </div>
             <div style="margin-bottom:6px">
               <div class="user-card-commission${u.comissaoFinal < 0 ? " neg" : ""}" title="Comissão (25%)${u.devAntDesc > 0 ? ` — já descontado ${formatBRL(u.devAntDesc)} de devoluções do mês anterior` : ""}">${formatBRL(u.comissaoFinal)}</div>
             </div>
             <div style="display:flex;flex-direction:column;gap:3px;font-size:13.5px">
               <span style="color:inherit;white-space:nowrap">Fat.: <strong>${formatBRL(u.fat)}</strong></span>
-              <span style="color:inherit;white-space:nowrap">Lucro: <strong class="${u.lucro < 0 ? "num-neg" : ""}">${formatBRL(u.lucro)}</strong></span>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:1px">
-                <span class="margin-badge ${getMarginColorClass(m)}" style="font-size:13.5px;font-weight:700;padding:0;background:transparent">${formatPct(m)}</span>
-                ${u.negCount > 0 ? `<span class="num-neg" style="font-size:12.5px">(${u.negCount} neg.)</span>` : ""}
-              </div>
+              <span style="color:inherit;white-space:nowrap">Pedidos: <strong>${u.qtd}</strong></span>
             </div>
           </div>
         </div>
@@ -8283,7 +8278,7 @@ document.getElementById("val-diff-tbody")?.addEventListener("click", e => {
 });
 
 
-// Modal de comissao por plataforma ao clicar no card do usuario
+// Modal de relatorio resumido + comissao por plataforma ao clicar no card do usuario
 function openUserCommissionModal(userName) {
   const overlay = document.getElementById("chk-viewer-overlay");
   const titleEl = document.getElementById("chk-viewer-title");
@@ -8302,16 +8297,37 @@ function openUserCommissionModal(userName) {
     byPlat[p.name] = { plataforma: p.name, qtd: 0, fat: 0, lucro: 0, comissao: 0 };
   });
 
+  let totalOrders = 0;
+  let negProfitCount = 0;
+  let negProfitSum = 0;
+  let canceledCount = 0;
+
   (state.processedOrders || []).forEach(o => {
     const plat = o.marketplace || "";
     const isUserOrder = platNames.has(plat) || String(o.vendedor || "").trim().toLowerCase() === uNorm;
     if (!isUserOrder) return;
     const key = plat || "Outros";
     if (!byPlat[key]) byPlat[key] = { plataforma: key, qtd: 0, fat: 0, lucro: 0, comissao: 0 };
-    byPlat[key].qtd += Number(o.unid || 0);
-    byPlat[key].fat += Number(o.preco || 0);
-    byPlat[key].lucro += Number(o.lucroLiq || 0);
-    byPlat[key].comissao += Number(o.comissao || 0);
+    const unid = Number(o.unid || 0);
+    const preco = Number(o.preco || 0);
+    const rec = Number(o.recebido || 0);
+    const lucroLiq = Number(o.lucroLiq || 0);
+    const com = Number(o.comissao || 0);
+    const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
+    const isCanc = rec <= 0 || (retInfo && /aprovada|autorizada|reembolso|devolucao/i.test(String(retInfo.status || "")));
+
+    totalOrders++;
+    if (isCanc) {
+      canceledCount++;
+    } else if (lucroLiq < 0) {
+      negProfitCount++;
+      negProfitSum += lucroLiq;
+    }
+
+    byPlat[key].qtd += unid;
+    byPlat[key].fat += preco;
+    byPlat[key].lucro += lucroLiq;
+    byPlat[key].comissao += com;
   });
 
   const rows = Object.values(byPlat).sort((a, b) => b.comissao - a.comissao);
@@ -8319,24 +8335,28 @@ function openUserCommissionModal(userName) {
   const totFat = rows.reduce((s, r) => s + r.fat, 0);
   const totLucro = rows.reduce((s, r) => s + r.lucro, 0);
   const totCom = rows.reduce((s, r) => s + r.comissao, 0);
+  const avgMargin = totFat > 0 ? totLucro / totFat : 0;
+  const ticketMedio = totalOrders > 0 ? totFat / totalOrders : 0;
 
-  if (titleEl) titleEl.textContent = `Comissão por Plataforma — ${userName}`;
-  if (countEl) countEl.textContent = `${rows.length} plataforma(s)`;
+  if (titleEl) titleEl.textContent = `Relatório & Comissão por Plataforma — ${userName}`;
+  if (countEl) {
+    countEl.innerHTML = `Margem: <strong class="${getMarginColorClass(avgMargin)}">${formatPct(avgMargin)}</strong> &middot; Ticket: <strong>${formatBRL(ticketMedio)}</strong> &middot; Lucro neg.: <strong class="num-neg">${negProfitCount} (${formatBRL(negProfitSum)})</strong> &middot; Cancel./Devol.: <strong>${canceledCount}</strong>`;
+  }
   if (searchEl) searchEl.value = "";
-  theadEl.innerHTML = "<th>Plataforma</th><th style='text-align:center'>Unid</th><th style='text-align:right'>Fat.</th><th style='text-align:right'>Lucro Líq.</th><th style='text-align:right'>Comissão (25%)</th>";
+  theadEl.innerHTML = "<th style='text-align:left'>Plataforma</th><th style='text-align:left'>Pedidos</th><th style='text-align:left'>Fat.</th><th style='text-align:left'>Lucro Líq.</th><th style='text-align:left'>Comissão (25%)</th>";
   tbodyEl.innerHTML = rows.length
     ? rows.map(r => `<tr>
-        <td><strong>${r.plataforma}</strong></td>
-        <td style="text-align:center">${r.qtd}</td>
-        <td style="text-align:right">${formatBRL(r.fat)}</td>
-        <td style="text-align:right" class="${r.lucro < 0 ? "num-neg" : ""}">${formatBRL(r.lucro)}</td>
-        <td style="text-align:right;font-weight:700" class="${r.comissao < 0 ? "num-neg" : "user-card-commission"}">${formatBRL(r.comissao)}</td>
+        <td style="text-align:left"><strong>${r.plataforma}</strong></td>
+        <td style="text-align:left">${r.qtd}</td>
+        <td style="text-align:left">${formatBRL(r.fat)}</td>
+        <td style="text-align:left" class="${r.lucro < 0 ? "num-neg" : ""}">${formatBRL(r.lucro)}</td>
+        <td style="text-align:left;font-size:14px;font-weight:700" class="${r.comissao < 0 ? "num-neg" : "user-card-commission"}">${formatBRL(r.comissao)}</td>
       </tr>`).join("") + `<tr class="exec-highlight">
-        <td><strong>TOTAL</strong></td>
-        <td style="text-align:center"><strong>${totQtd}</strong></td>
-        <td style="text-align:right"><strong>${formatBRL(totFat)}</strong></td>
-        <td style="text-align:right" class="${totLucro < 0 ? "num-neg" : ""}"><strong>${formatBRL(totLucro)}</strong></td>
-        <td style="text-align:right" class="${totCom < 0 ? "num-neg" : "user-card-commission"}"><strong>${formatBRL(totCom)}</strong></td>
+        <td style="text-align:left"><strong>TOTAL</strong></td>
+        <td style="text-align:left"><strong>${totQtd}</strong></td>
+        <td style="text-align:left"><strong>${formatBRL(totFat)}</strong></td>
+        <td style="text-align:left" class="${totLucro < 0 ? "num-neg" : ""}"><strong>${formatBRL(totLucro)}</strong></td>
+        <td style="text-align:left;font-size:14px" class="${totCom < 0 ? "num-neg" : "user-card-commission"}"><strong>${formatBRL(totCom)}</strong></td>
       </tr>`
     : `<tr><td colspan="5" class="empty-cell">Nenhuma plataforma vinculada a ${userName}.</td></tr>`;
 
