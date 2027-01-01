@@ -1437,12 +1437,24 @@ document.getElementById("btn-process").addEventListener("click", async () => {
     (state.processedOrders || []).forEach(o => {
       if (o.pedido && !existingByPed[o.pedido]) existingByPed[o.pedido] = o;
     });
+    // Agrupa recebido da nova planilha por pedido (evita falso positivo de linhas auxiliares R$ 0,00 no Mercado Livre)
+    const incomingRecByPed = {};
+    state.incomeRows.forEach(r => {
+      if (!r.pedido) return;
+      const v = Number(r.recebido || 0);
+      if (incomingRecByPed[r.pedido] === undefined) {
+        incomingRecByPed[r.pedido] = v;
+      } else {
+        incomingRecByPed[r.pedido] += v;
+      }
+    });
     const seenChanged = new Set();
     rowsToProcess = state.incomeRows.filter(r => {
       if (state.existingOrders.has(r.pedido)) {
         skippedExisting++;
         const ex = existingByPed[r.pedido];
         if (ex && !seenChanged.has(r.pedido)) {
+          seenChanged.add(r.pedido);
           const m10 = state.m10AppliedMap && state.m10AppliedMap[r.pedido];
           const ep = state.envioProprioApplied && state.envioProprioApplied[r.pedido];
           const acel = state.shopeeAceleraMap && state.shopeeAceleraMap[r.pedido];
@@ -1453,9 +1465,9 @@ document.getElementById("btn-process").addEventListener("click", async () => {
               : (acel
                 ? (acel.recebidoOriginal !== undefined ? Number(acel.recebidoOriginal) : (Number(ex.recebido || 0) + Number(acel.taxaServico || 0)))
                 : Number(ex.recebido || 0)));
-          const newRec = Number(r.recebido || 0);
-          if (Math.abs(newRec - compareBase) > 0.01) {
-            seenChanged.add(r.pedido);
+          const newRec = Number(incomingRecByPed[r.pedido] || 0);
+          const isMlZeroNoise = /mercado\s*livre/i.test(ex.marketplace || r.platform || "") && newRec === 0 && compareBase > 0;
+          if (!isMlZeroNoise && Math.abs(newRec - compareBase) > 0.01) {
             changedExisting.push({
               order: ex,
               pedido: r.pedido,
@@ -8605,3 +8617,24 @@ document.addEventListener("click", e => {
   saveReviewLaterMap();
   if (state.activePlatform) renderPlatformDetail();
 });
+
+
+// Limpa automaticamente falsos positivos do selo "?" (Ver Depois): Shopee Acelera e linhas R$ 0,00 do Mercado Livre
+(function cleanReviewLaterFalsePositives() {
+  const map = getReviewLaterMap();
+  let changed = false;
+  Object.entries(map).forEach(([ped, info]) => {
+    if (!info) return;
+    const isMlZero = /mercado\s*livre/i.test(info.plataforma || "") && Number(info.newRec || 0) === 0 && Number(info.oldRec || 0) > 0;
+    const acel = state.shopeeAceleraMap && state.shopeeAceleraMap[ped];
+    const isAcelDiff = Boolean(acel && Math.abs((Number(info.newRec || 0) - Number(info.oldRec || 0)) - Number(acel.taxaServico || 0)) <= 0.05);
+    if (isMlZero || isAcelDiff) {
+      delete map[ped];
+      changed = true;
+    }
+  });
+  if (changed) {
+    saveReviewLaterMap();
+    if (state.activePlatform) renderPlatformDetail();
+  }
+})();
