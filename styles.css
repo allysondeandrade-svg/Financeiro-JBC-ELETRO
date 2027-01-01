@@ -1814,6 +1814,24 @@ body {
   color: #0f172a;
 }
 
+.user-card-commission {
+  font-size: 21px;
+  font-weight: 800;
+  color: #15803d;
+}
+
+.user-card-commission.neg {
+  color: #dc2626;
+}
+
+html.dark-mode .user-card-commission {
+  color: #4ade80;
+}
+
+html.dark-mode .user-card-commission.neg {
+  color: #f87171;
+}
+
 .checklist-process-box {
   display: flex;
   flex-direction: column;
