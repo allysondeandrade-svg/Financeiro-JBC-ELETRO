@@ -3278,6 +3278,21 @@ function recalcOrderMetrics(order) {
 function fixZeroReceivedOrders(orders) {
   if (!Array.isArray(orders)) return;
   orders.forEach(o => {
+    // Corrige desconto duplicado de frete M10 (ex: -25,98 quando frete M10 e 12,99 e pedido devolvido/zerado)
+    const m10 = o.pedido && state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+    if (m10) {
+      const frete = Number(m10.freteM10 || 0);
+      const curRec = Number(o.recebido || 0);
+      if (frete > 0 && (Math.abs(curRec + (2 * frete)) < 0.05 || Math.abs(Number(m10.originalRecebido || 0) + frete) < 0.05)) {
+        m10.originalRecebido = 0;
+        o.recebido = -frete;
+        o.lucroBruto = -frete;
+        o.comissao = -frete * 0.25;
+        o.lucroLiq = o.lucroBruto - o.comissao;
+        o.margem = o.preco > 0 ? o.lucroLiq / o.preco : 0;
+        return;
+      }
+    }
     const rec = Number(o.recebido || 0);
     if (rec <= 0 && Number(o.lucroBruto || 0) < rec - 0.01) {
       o.lucroBruto = rec;
