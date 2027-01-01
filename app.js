@@ -2977,6 +2977,17 @@ function renderDetailOrdersTable(allOrders) {
           return `<td title="Taxa da plataforma: ${platFeePct.toFixed(1).replace(".", ",")}%">${formatBRL(platFeeVal)}</td>`;
         case "recebido": {
           const acelRec = state.shopeeAceleraMap ? state.shopeeAceleraMap[o.pedido] : null;
+          const m10Rec = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+          const epRec = state.envioProprioApplied ? state.envioProprioApplied[o.pedido] : null;
+          // Mostra o Recebido puro da plataforma (sem descontar M10 / Envio Proprio, que entram em Descontos / Lucro Bruto)
+          let displayRec = Number(o.recebido || 0);
+          if (m10Rec && m10Rec.originalRecebido !== undefined) {
+            const frete = Number(m10Rec.freteM10 || 0);
+            displayRec = Math.abs(Number(m10Rec.originalRecebido) + frete) < 0.02 ? 0 : Number(m10Rec.originalRecebido);
+          } else if (epRec && epRec.originalRecebido !== undefined) {
+            const frete = Number(epRec.fretePago || 0);
+            displayRec = Math.abs(Number(epRec.originalRecebido) + frete) < 0.02 ? 0 : Number(epRec.originalRecebido);
+          }
           let popHtml = "";
           if (acelRec) {
             const taxaAcel = Number(acelRec.taxaServico || 0);
@@ -2987,7 +2998,7 @@ function renderDetailOrdersTable(allOrders) {
               <div class="recebido-pop-row"><span>Taxa Shopee Acelera:</span><strong style="color:#fb923c">-${formatBRL(taxaAcel)}</strong></div>
             </div>`;
           }
-          return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${o.recebido < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(o.recebido)}" />${popHtml}</div></td>`;
+          return `<td><div class="recebido-cell-wrap"><input class="inline-edit num-input ${displayRec < 0 ? "num-neg" : ""}" type="text" data-field="recebido" value="${formatBRL(displayRec)}" />${popHtml}</div></td>`;
         }
         case "lucroBruto": {
           const lbPop = `<div class="recebido-popover${popDownClass}">
@@ -8792,3 +8803,25 @@ document.addEventListener("click", async e => {
     }
   }
 });
+
+
+// Corrige pedidos onde o frete M10 foi descontado em duplicidade (ex: Recebido original -12,99 e Frete M10 -12,99 -> -25,98)
+(function fixDoubleAppliedM10() {
+  if (!state.m10AppliedMap || !Array.isArray(state.processedOrders)) return;
+  let fixed = false;
+  state.processedOrders.forEach(o => {
+    const m10 = o.pedido && state.m10AppliedMap[o.pedido];
+    if (!m10) return;
+    const frete = Number(m10.freteM10 || 0);
+    if (frete > 0 && Math.abs(Number(m10.originalRecebido || 0) + frete) < 0.02) {
+      m10.originalRecebido = 0;
+      o.recebido = -frete;
+      recalcOrderMetrics(o);
+      fixed = true;
+    }
+  });
+  if (fixed) {
+    saveToLocalStorage();
+    if (typeof refreshUI === "function") refreshUI();
+  }
+})();
