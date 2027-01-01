@@ -8730,6 +8730,7 @@ function orderHasReviewFlag(o, isPlatformSkuFn) {
 
 function orderNeedsReview(o, isPlatformSkuFn) {
   if (!orderHasReviewFlag(o, isPlatformSkuFn)) return false;
+  if (state.returnsMap && state.returnsMap[o.pedido] && state.returnsMap[o.pedido].checked) return false;
   return !Boolean(getReviewedOrdersMap()[o.pedido]);
 }
 
