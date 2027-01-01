@@ -8258,7 +8258,9 @@ function renderValueDiffModalRows() {
   const selCount = pending.filter(it => it.selected).length;
 
   if (summaryEl) summaryEl.textContent = `${selCount} selecionado(s) de ${pending.length} pendente(s) (${filtered.length} visíveis)`;
-  if (applyBtn) applyBtn.textContent = `Aplicar Selecionados (${selCount})`;
+  if (applyBtn) applyBtn.textContent = `Aceitar Selecionados (${selCount})`;
+  const rejBatchBtn = document.getElementById("btn-val-diff-reject-batch");
+  if (rejBatchBtn) rejBatchBtn.textContent = `Rejeitar Selecionados (${selCount})`;
 
   if (!filtered.length) {
     tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">Nenhum pedido pendente de revisão.</td></tr>`;
@@ -8350,8 +8352,27 @@ document.getElementById("btn-val-diff-later-batch")?.addEventListener("click", (
   else renderValueDiffModalRows();
 });
 
+document.getElementById("btn-val-diff-reject-batch")?.addEventListener("click", () => {
+  const toReject = _valDiffItems.filter(it => !it.done && it.selected);
+  if (!toReject.length) return;
+  toReject.forEach(it => {
+    it.done = true;
+    it.selected = false;
+  });
+  setSaveToast("saved", `${toReject.length} pedido(s) rejeitado(s) (valores mantidos).`);
+  if (_valDiffItems.every(it => it.done)) closeValueDiffModal();
+  else renderValueDiffModalRows();
+});
+
 document.getElementById("btn-val-diff-all")?.addEventListener("click", () => {
-  _valDiffItems.forEach(it => { if (!it.done) it.selected = true; });
+  const q = (document.getElementById("val-diff-search")?.value || "").trim().toLowerCase();
+  const platFilter = (document.getElementById("val-diff-platform")?.value || "").trim();
+  _valDiffItems.forEach(it => {
+    if (it.done) return;
+    if (platFilter && it.plataforma !== platFilter) return;
+    if (q && !it._hay.includes(q)) return;
+    it.selected = true;
+  });
   renderValueDiffModalRows();
 });
 
