@@ -2279,9 +2279,10 @@ html.dark-mode .margin-blue { color: #60a5fa !important; }
 
 /* Sem frete (Entrega Direta/Flex): caminhao fundo cinza + triangulo amarelo com ? */
 .truck-badge-missing {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
   vertical-align: middle;
   margin-left: 3px;
 }
@@ -2293,14 +2294,18 @@ html.dark-mode .margin-blue { color: #60a5fa !important; }
   background: #64748b;
   color: #ffffff;
   border-radius: 5px;
-  padding: 1px 4px;
-  font-size: 11px;
+  padding: 1px 5px;
+  font-size: 12px;
   line-height: 1.2;
 }
 
 .truck-missing-warn {
-  display: inline-block;
-  vertical-align: middle;
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
 }
 
 html.dark-mode .returns-progress-card {
