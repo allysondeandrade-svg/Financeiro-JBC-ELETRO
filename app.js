@@ -1445,9 +1445,14 @@ document.getElementById("btn-process").addEventListener("click", async () => {
         if (ex && !seenChanged.has(r.pedido)) {
           const m10 = state.m10AppliedMap && state.m10AppliedMap[r.pedido];
           const ep = state.envioProprioApplied && state.envioProprioApplied[r.pedido];
+          const acel = state.shopeeAceleraMap && state.shopeeAceleraMap[r.pedido];
           const compareBase = m10 && m10.originalRecebido !== undefined
             ? Number(m10.originalRecebido)
-            : (ep && ep.originalRecebido !== undefined ? Number(ep.originalRecebido) : Number(ex.recebido || 0));
+            : (ep && ep.originalRecebido !== undefined
+              ? Number(ep.originalRecebido)
+              : (acel
+                ? (acel.recebidoOriginal !== undefined ? Number(acel.recebidoOriginal) : (Number(ex.recebido || 0) + Number(acel.taxaServico || 0)))
+                : Number(ex.recebido || 0)));
           const newRec = Number(r.recebido || 0);
           if (Math.abs(newRec - compareBase) > 0.01) {
             seenChanged.add(r.pedido);
