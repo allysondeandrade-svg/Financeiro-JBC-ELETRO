@@ -3037,7 +3037,12 @@ function renderDetailOrdersTable(allOrders) {
           const missingFreightBadge = (isDirectOrFlex(o) && !epNote && !epApplied && !m10Info)
             ? `<span class="truck-badge-missing" title="Entrega Direta / Flex sem custo de frete associado (M10 ou Envio Próprio)"><span class="truck-missing-bg">🚚</span><svg class="truck-missing-warn" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 2 L19 18 H1 Z" fill="#facc15" stroke="#b45309" stroke-width="1.2"/><text x="10" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#0f172a">?</text></svg></span>`
             : "";
-          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${missingFreightBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
+          const revLaterMap = getReviewLaterMap();
+          const revLater = o.pedido ? revLaterMap[o.pedido] : null;
+          const revLaterBadge = revLater
+            ? `<button type="button" data-clear-review-later="${o.pedido}" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:none;background:#3b82f6;color:#ffffff;font-size:11.5px;font-weight:800;cursor:pointer;margin-left:3px;vertical-align:middle;line-height:1" title="Valor da Nova Planilha Atualizado | Antes: ${formatBRL(revLater.oldRec)} | Depois: ${formatBRL(revLater.newRec)} (clique para remover selo)">?</button>`
+            : "";
+          return `<td><span class="pedido-cell"><code>${o.pedido || ""}</code>${dupBadge}${retBadge}${truckBadge}${acelBadge}${m10Badge}${missingFreightBadge}${revLaterBadge}${o.pedido ? `<button type="button" class="btn-copy-pedido" data-copy-pedido="${o.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button>` : ""}</span></td>`;
         }
         case "situacao":
           return `<td><input class="inline-edit" type="text" data-field="situacao" value="${o.situacao || ""}" /></td>`;
@@ -8198,8 +8203,37 @@ document.addEventListener("keydown", e => {
 });
 
 
-// Modal interativo de revisao de valores alterados (confirmar ou rejeitar um por um)
+// Modal interativo de revisao de valores alterados (confirmar, rejeitar ou marcar Ver Depois)
 let _valDiffItems = [];
+
+function getReviewLaterMap() {
+  if (!state.reviewLaterMap) {
+    try {
+      state.reviewLaterMap = JSON.parse(localStorage.getItem("jbc_review_later_map_v1") || "{}") || {};
+    } catch (_) {
+      state.reviewLaterMap = {};
+    }
+  }
+  return state.reviewLaterMap;
+}
+
+function saveReviewLaterMap() {
+  try {
+    localStorage.setItem("jbc_review_later_map_v1", JSON.stringify(getReviewLaterMap()));
+  } catch (_) {}
+}
+
+function markOrderReviewLater(it) {
+  if (!it || !it.pedido) return;
+  const map = getReviewLaterMap();
+  map[it.pedido] = {
+    pedido: it.pedido,
+    plataforma: it.plataforma || "",
+    oldRec: Number(it.oldRec || 0),
+    newRec: Number(it.newRec || 0)
+  };
+  saveReviewLaterMap();
+}
 
 function applySingleOrderRecebido(order, newRec) {
   order.recebido = newRec;
@@ -8212,13 +8246,18 @@ function renderValueDiffModalRows() {
   const summaryEl = document.getElementById("val-diff-summary");
   const applyBtn = document.getElementById("btn-val-diff-apply");
   const q = (document.getElementById("val-diff-search")?.value || "").trim().toLowerCase();
+  const platFilter = (document.getElementById("val-diff-platform")?.value || "").trim();
   if (!tbody) return;
 
   const pending = _valDiffItems.filter(it => !it.done);
-  const filtered = q ? pending.filter(it => it._hay.includes(q)) : pending;
+  const filtered = pending.filter(it => {
+    if (platFilter && it.plataforma !== platFilter) return false;
+    if (q && !it._hay.includes(q)) return false;
+    return true;
+  });
   const selCount = pending.filter(it => it.selected).length;
 
-  if (summaryEl) summaryEl.textContent = `${selCount} selecionado(s) de ${pending.length} pendente(s)`;
+  if (summaryEl) summaryEl.textContent = `${selCount} selecionado(s) de ${pending.length} pendente(s) (${filtered.length} visíveis)`;
   if (applyBtn) applyBtn.textContent = `Aplicar Selecionados (${selCount})`;
 
   if (!filtered.length) {
@@ -8231,15 +8270,16 @@ function renderValueDiffModalRows() {
     const diffCls = diff < 0 ? "num-neg" : "num-pos";
     return `<tr>
       <td style="text-align:center"><input type="checkbox" data-val-diff-chk="${it.idx}" ${it.selected ? "checked" : ""} style="width:16px;height:16px;cursor:pointer;accent-color:#16a34a" /></td>
-      <td><code>${it.pedido}</code></td>
+      <td><span class="pedido-cell"><code>${it.pedido}</code><button type="button" class="btn-copy-pedido" data-val-diff-copy="${it.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button></span></td>
       <td>${it.plataforma}</td>
       <td><strong>${it.sku || "-"}</strong></td>
       <td style="text-align:right">${formatBRL(it.oldRec)}</td>
       <td style="text-align:right;font-weight:700">${formatBRL(it.newRec)}</td>
       <td style="text-align:right" class="${diffCls}"><strong>${diff >= 0 ? "+" : ""}${formatBRL(diff)}</strong></td>
       <td style="text-align:center;white-space:nowrap">
-        <button type="button" class="btn btn-primary btn-sm" data-val-diff-accept="${it.idx}" style="padding:3px 8px;font-size:11.5px;background:#16a34a;border-color:#16a34a" title="Aceitar e atualizar este pedido">✓ Aceitar</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-val-diff-reject="${it.idx}" style="padding:3px 8px;font-size:11.5px" title="Rejeitar e manter valor atual">✕</button>
+        <button type="button" class="btn btn-primary btn-sm" data-val-diff-accept="${it.idx}" style="padding:3px 7px;font-size:11.5px;background:#16a34a;border-color:#16a34a" title="Aceitar e atualizar este pedido">✓</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-val-diff-later="${it.idx}" style="padding:3px 7px;font-size:11.5px;background:#3b82f6;border-color:#3b82f6;color:#fff" title="Marcar como Ver Depois (coloca selo ? na plataforma)">?</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-val-diff-reject="${it.idx}" style="padding:3px 7px;font-size:11.5px" title="Rejeitar e manter valor atual">✕</button>
       </td>
     </tr>`;
   }).join("");
@@ -8249,6 +8289,7 @@ function openValueDiffModal(items) {
   const overlay = document.getElementById("val-diff-overlay");
   const titleEl = document.getElementById("val-diff-title");
   const searchEl = document.getElementById("val-diff-search");
+  const platEl = document.getElementById("val-diff-platform");
   if (!overlay) return;
 
   _valDiffItems = items.map((c, idx) => {
@@ -8262,6 +8303,12 @@ function openValueDiffModal(items) {
       _hay: `${c.pedido} ${c.plataforma} ${sku} ${c.oldRec} ${c.newRec}`.toLowerCase()
     };
   });
+
+  if (platEl) {
+    const plats = Array.from(new Set(_valDiffItems.map(x => x.plataforma).filter(Boolean))).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    platEl.innerHTML = `<option value="">Todas as Plataformas</option>` + plats.map(p => `<option value="${p}">${p}</option>`).join("");
+    platEl.value = "";
+  }
 
   if (titleEl) titleEl.textContent = `Revisão de Valores Alterados (${_valDiffItems.length} pedidos)`;
   if (searchEl) searchEl.value = "";
@@ -8285,8 +8332,23 @@ function refreshAfterValueDiff() {
 }
 
 document.getElementById("val-diff-search")?.addEventListener("input", renderValueDiffModalRows);
+document.getElementById("val-diff-platform")?.addEventListener("change", renderValueDiffModalRows);
 document.getElementById("btn-close-val-diff")?.addEventListener("click", closeValueDiffModal);
 document.getElementById("btn-val-diff-cancel")?.addEventListener("click", closeValueDiffModal);
+
+document.getElementById("btn-val-diff-later-batch")?.addEventListener("click", () => {
+  const toMark = _valDiffItems.filter(it => !it.done && it.selected);
+  if (!toMark.length) return;
+  toMark.forEach(it => {
+    markOrderReviewLater(it);
+    it.done = true;
+    it.selected = false;
+  });
+  if (state.activePlatform) renderPlatformDetail();
+  setSaveToast("saved", `${toMark.length} pedido(s) marcado(s) como Ver Depois (?)!`);
+  if (_valDiffItems.every(it => it.done)) closeValueDiffModal();
+  else renderValueDiffModalRows();
+});
 
 document.getElementById("btn-val-diff-all")?.addEventListener("click", () => {
   _valDiffItems.forEach(it => { if (!it.done) it.selected = true; });
@@ -8332,6 +8394,29 @@ document.getElementById("val-diff-tbody")?.addEventListener("change", e => {
 });
 
 document.getElementById("val-diff-tbody")?.addEventListener("click", e => {
+  const copyBtn = e.target.closest("[data-val-diff-copy]");
+  if (copyBtn) {
+    const ped = copyBtn.dataset.valDiffCopy;
+    if (ped) {
+      navigator.clipboard.writeText(ped).then(() => setSaveToast("saved", `Pedido ${ped} copiado!`)).catch(() => {});
+    }
+    return;
+  }
+  const laterBtn = e.target.closest("[data-val-diff-later]");
+  if (laterBtn) {
+    const idx = Number(laterBtn.dataset.valDiffLater);
+    const it = _valDiffItems.find(x => x.idx === idx);
+    if (it && !it.done) {
+      markOrderReviewLater(it);
+      it.done = true;
+      it.selected = false;
+      if (state.activePlatform) renderPlatformDetail();
+      setSaveToast("saved", `Pedido ${it.pedido} marcado como Ver Depois (?)!`);
+      if (_valDiffItems.every(x => x.done)) closeValueDiffModal();
+      else renderValueDiffModalRows();
+    }
+    return;
+  }
   const accBtn = e.target.closest("[data-val-diff-accept]");
   if (accBtn) {
     const idx = Number(accBtn.dataset.valDiffAccept);
@@ -8469,3 +8554,17 @@ document.addEventListener("click", e => {
     if (typeof refreshUI === "function") refreshUI();
   }
 })();
+
+
+// Permite remover o selo "?" (Ver Depois) ao clicar nele apos conferir o pedido
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-clear-review-later]");
+  if (!btn) return;
+  const ped = btn.dataset.clearReviewLater;
+  if (!ped) return;
+  if (!confirm(`Remover o selo "?" (Ver Depois) do pedido ${ped}?`)) return;
+  const map = getReviewLaterMap();
+  delete map[ped];
+  saveReviewLaterMap();
+  if (state.activePlatform) renderPlatformDetail();
+});
