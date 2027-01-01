@@ -1832,6 +1832,36 @@ html.dark-mode .user-card-commission.neg {
   color: #f87171;
 }
 
+html.dark-mode #chk-viewer-count {
+  color: #cbd5e1 !important;
+}
+
+html.dark-mode #chk-viewer-count strong {
+  color: #f8fafc;
+}
+
+html.dark-mode #chk-viewer-count .num-neg {
+  color: #f87171 !important;
+}
+
+html.dark-mode #chk-viewer-count .margin-good {
+  background: transparent !important;
+  color: #4ade80 !important;
+  padding: 0 !important;
+}
+
+html.dark-mode #chk-viewer-count .margin-mid {
+  background: transparent !important;
+  color: #facc15 !important;
+  padding: 0 !important;
+}
+
+html.dark-mode #chk-viewer-count .margin-low {
+  background: transparent !important;
+  color: #f87171 !important;
+  padding: 0 !important;
+}
+
 .checklist-process-box {
   display: flex;
   flex-direction: column;
