@@ -2980,9 +2980,9 @@ function renderDetailOrdersTable(allOrders) {
           const m10Lbr = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
           const epLbr = (state.envioProprioApplied && state.envioProprioApplied[o.pedido]) || (state.noteData && state.noteData.envioProprioMap && state.noteData.envioProprioMap[o.pedido]);
           const extraFreightRow = m10Lbr
-            ? `<div class="recebido-pop-row"><span>M10 (já no Rec.):</span><strong style="color:#fb923c">-${formatBRL(m10Lbr.freteM10 || 0)}</strong></div>`
+            ? `<div class="recebido-pop-row"><span>M10:</span><strong style="color:#fb923c">-${formatBRL(m10Lbr.freteM10 || 0)}</strong></div>`
             : epLbr
-              ? `<div class="recebido-pop-row"><span>Envio Próprio (já no Rec.):</span><strong style="color:#60a5fa">-${formatBRL(epLbr.fretePago || epLbr.valor || 0)}</strong></div>`
+              ? `<div class="recebido-pop-row"><span>Envio Próprio:</span><strong style="color:#60a5fa">-${formatBRL(epLbr.fretePago || epLbr.valor || 0)}</strong></div>`
               : "";
           const lbrPop = `<div class="recebido-popover${popDownClass}">
             <div class="recebido-pop-row"><span>Recebido:</span><strong>${formatBRL(rec)}</strong></div>
@@ -2993,7 +2993,7 @@ function renderDetailOrdersTable(allOrders) {
             <div class="recebido-pop-row"><span>Logística${(m10Lbr || epLbr) ? " (Ret. Fáb.)" : ""}:</span><strong style="color:#f87171">-${formatBRL(logVal)}</strong></div>
             ${extraFreightRow}
             <div class="recebido-pop-row"><span>Juros:</span><strong style="color:#f87171">-${formatBRL(jurosVal)}</strong></div>
-            <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto Real:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
+            <div class="recebido-pop-row recebido-pop-total"><span>Lucro Bruto:</span><strong style="color:${lucroRealEst < 0 ? "#f87171" : "#4ade80"}">${formatBRL(lucroRealEst)}</strong></div>
           </div>`;
           return `<td><div class="recebido-cell-wrap"><span class="${lucroRealEst < 0 ? "num-neg" : ""}">${formatBRL(lucroRealEst)}</span>${lbrPop}</div></td>`;
         }
@@ -3106,13 +3106,39 @@ document.getElementById("detail-col-checkboxes").addEventListener("change", e =>
   renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
 });
 
+document.getElementById("btn-detail-save-cols")?.addEventListener("click", () => {
+  try {
+    localStorage.setItem("jbc_detail_saved_preset_v1", JSON.stringify({
+      order: [...(state.detailColumnOrder || DEFAULT_DETAIL_COLUMNS.map(c => c.key))],
+      hidden: [...(state.detailHiddenCols || [])]
+    }));
+  } catch (_) {}
+  saveToLocalStorage();
+  setSaveToast("saved", "Filtro de colunas e ordem salvo como padrão!");
+});
+
 document.getElementById("btn-detail-reset-cols").addEventListener("click", () => {
-  state.detailColumnOrder = DEFAULT_DETAIL_COLUMNS.map(c => c.key);
-  state.detailHiddenCols = [];
+  let restored = false;
+  try {
+    const raw = localStorage.getItem("jbc_detail_saved_preset_v1");
+    if (raw) {
+      const preset = JSON.parse(raw);
+      if (preset && Array.isArray(preset.order) && Array.isArray(preset.hidden)) {
+        state.detailColumnOrder = [...preset.order];
+        state.detailHiddenCols = [...preset.hidden];
+        restored = true;
+      }
+    }
+  } catch (_) {}
+  if (!restored) {
+    state.detailColumnOrder = DEFAULT_DETAIL_COLUMNS.map(c => c.key);
+    state.detailHiddenCols = [];
+  }
   state.detailSortKey = null;
   state.detailSortDir = null;
   saveToLocalStorage();
   renderDetailOrdersTable(getOrdersForPlatform(state.activePlatform));
+  if (restored) setSaveToast("saved", "Filtro padrão salvo restaurado!");
 });
 
 function updateDetailStatusFilterLabel() {
