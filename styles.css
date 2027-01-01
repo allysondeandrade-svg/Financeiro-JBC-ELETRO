@@ -1862,6 +1862,21 @@ html.dark-mode #chk-viewer-count .margin-low {
   padding: 0 !important;
 }
 
+html.dark-mode .cell-margin.margin-good,
+html.dark-mode .margin-badge.margin-good {
+  color: #22c55e !important;
+}
+
+html.dark-mode .cell-margin.margin-mid,
+html.dark-mode .margin-badge.margin-mid {
+  color: #eab308 !important;
+}
+
+html.dark-mode .cell-margin.margin-low,
+html.dark-mode .margin-badge.margin-low {
+  color: #f87171 !important;
+}
+
 .checklist-process-box {
   display: flex;
   flex-direction: column;

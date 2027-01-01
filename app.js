@@ -44,9 +44,11 @@ const DEFAULT_COLUMNS = [
   { key: "taxas", label: "Taxas", type: "currency" },
   { key: "recebido", label: "Recebido", type: "currency" },
   { key: "custo", label: "Custo", type: "currency" },
-  { key: "lucroBruto", label: "Lucro Bruto", type: "currency" },
   { key: "descontos", label: "Imposto", type: "currency" },
   { key: "custosOp", label: "Logística", type: "currency" },
+  { key: "juros", label: "Juros", type: "currency" },
+  { key: "totalDescontos", label: "Descontos", type: "currency" },
+  { key: "lucroBruto", label: "Lucro Bruto", type: "currency" },
   { key: "comissao", label: "Comissão", type: "currency" },
   { key: "lucroLiq", label: "Lucro Líquido", type: "currency" },
   { key: "margem", label: "Margem", type: "percent" }
@@ -62,7 +64,7 @@ const DEFAULT_DETAIL_COLUMNS = [
   { key: "imposto", label: "Imposto" },
   { key: "logistica", label: "Logística" },
   { key: "juros", label: "Juros" },
-  { key: "lucroBrReal", label: "Lucro Br Real" },
+  { key: "lucroBrReal", label: "Lucro Bruto" },
   { key: "comissao", label: "Comissão" },
   { key: "lucroLiq", label: "Lucro Liq" },
   { key: "p", label: "P" },
@@ -332,12 +334,21 @@ function buildSummaryFromOrders(orders) {
     const comAjustada = lbReal * 0.25;
     const llAjustado = lbReal - comAjustada;
 
+    const m10 = state.m10AppliedMap ? state.m10AppliedMap[o.pedido] : null;
+    const ep = state.envioProprioApplied ? state.envioProprioApplied[o.pedido] : null;
+    const freteM10Ep = m10 ? Number(m10.freteM10 || 0) : (ep ? Number(ep.fretePago || 0) : 0);
+    const recPlataforma = (m10 && m10.originalRecebido !== undefined)
+      ? Number(m10.originalRecebido)
+      : ((ep && ep.originalRecebido !== undefined) ? Number(ep.originalRecebido) : rec);
+
     row.faturamento += preco;
     if (!isCanceled && !isFacebook && preco > 0) row.fatEfetivado += preco;
-    row.recebido += rec;
+    row.recebido += recPlataforma;
     row.custo += custoPedido;
     row.custosOp += custoLog;
-    row.lucroBruto += Number(o.lucroBruto || 0);
+    row.juros = (row.juros || 0) + jurosPedido;
+    row.m10Ep = (row.m10Ep || 0) + freteM10Ep;
+    row.lucroBruto += lbReal;
     row.comissao += comAjustada;
     row.lucroLiq += llAjustado;
     row.qtd += o.unid;
@@ -350,6 +361,9 @@ function buildSummaryFromOrders(orders) {
     r.taxas = Math.max(0, r.faturamento - r.recebido);
     r.descontos = isFb ? 0 : Number((r.fatEfetivado * taxRate).toFixed(2));
     r.custosOp = Number(r.custosOp.toFixed(2));
+    r.juros = Number((r.juros || 0).toFixed(2));
+    r.m10Ep = Number((r.m10Ep || 0).toFixed(2));
+    r.totalDescontos = Number((r.descontos + r.custosOp + r.juros + r.m10Ep).toFixed(2));
   });
 
   return rows;
@@ -382,8 +396,8 @@ function renderMarketplacesTable(summaryRows) {
 
   const colDefMap = {};
   DEFAULT_COLUMNS.forEach(c => { colDefMap[c.key] = c; });
-  // Garante que novas colunas (taxas, custo, custosOp) entrem na ordem padrao caso nao existam no localStorage antigo
-  if (!state.columnOrder.includes("taxas") || !state.columnOrder.includes("custo") || !state.columnOrder.includes("custosOp")) {
+  // Garante que novas colunas (taxas, custo, custosOp, juros, totalDescontos) entrem na ordem padrao caso nao existam no localStorage antigo
+  if (!state.columnOrder.includes("taxas") || !state.columnOrder.includes("custo") || !state.columnOrder.includes("custosOp") || !state.columnOrder.includes("juros") || !state.columnOrder.includes("totalDescontos")) {
     state.columnOrder = DEFAULT_COLUMNS.map(c => c.key);
   }
   const hiddenSet = new Set(state.hiddenHomeCols || []);
@@ -466,6 +480,9 @@ function renderMarketplacesTable(summaryRows) {
     custo: 0,
     descontos: 0,
     custosOp: 0,
+    juros: 0,
+    m10Ep: 0,
+    totalDescontos: 0,
     lucroBruto: 0,
     comissao: 0,
     lucroLiq: 0,
@@ -476,6 +493,9 @@ function renderMarketplacesTable(summaryRows) {
     const taxas = row.taxas !== undefined ? row.taxas : Math.max(0, (row.faturamento || 0) - (row.recebido || 0));
     const custo = row.custo || 0;
     const custosOp = row.custosOp || 0;
+    const juros = row.juros || 0;
+    const m10Ep = row.m10Ep || 0;
+    const totalDescontos = row.totalDescontos !== undefined ? row.totalDescontos : (row.descontos + custosOp + juros + m10Ep);
     const margem = row.faturamento > 0 ? row.lucroLiq / row.faturamento : 0;
     totals.faturamento += row.faturamento;
     totals.taxas += taxas;
@@ -483,11 +503,14 @@ function renderMarketplacesTable(summaryRows) {
     totals.custo += custo;
     totals.descontos += row.descontos;
     totals.custosOp += custosOp;
+    totals.juros += juros;
+    totals.m10Ep += m10Ep;
+    totals.totalDescontos += totalDescontos;
     totals.lucroBruto += row.lucroBruto;
     totals.comissao += row.comissao;
     totals.lucroLiq += row.lucroLiq;
     totals.qtd += row.qtd;
-    return { ...row, taxas, custo, custosOp, margem };
+    return { ...row, taxas, custo, custosOp, juros, m10Ep, totalDescontos, margem };
   });
 
   // Ordenacao por maior / menor
@@ -533,6 +556,23 @@ function renderMarketplacesTable(summaryRows) {
         if (col.key === "custosOp") {
           return `<td>${formatBRL(row.custosOp, true)}</td>`;
         }
+        if (col.key === "juros") {
+          return `<td>${formatBRL(row.juros, true)}</td>`;
+        }
+        if (col.key === "totalDescontos") {
+          const m10Row = row.m10Ep > 0
+            ? `<div class="recebido-pop-row"><span>M10 / Envio Próprio:</span><strong style="color:#fb923c">${formatBRL(row.m10Ep)}</strong></div>`
+            : "";
+          const descPop = `<div class="recebido-popover">
+            <div class="recebido-pop-title">Detalhamento de Descontos</div>
+            <div class="recebido-pop-row"><span>Imposto:</span><strong>${formatBRL(row.descontos)}</strong></div>
+            <div class="recebido-pop-row"><span>Logística:</span><strong>${formatBRL(row.custosOp)}</strong></div>
+            <div class="recebido-pop-row"><span>Juros:</span><strong>${formatBRL(row.juros)}</strong></div>
+            ${m10Row}
+            <div class="recebido-pop-row recebido-pop-total"><span>Total Descontos:</span><strong>${formatBRL(row.totalDescontos)}</strong></div>
+          </div>`;
+          return `<td><div class="recebido-cell-wrap"><span>${formatBRL(row.totalDescontos, true)}</span>${descPop}</div></td>`;
+        }
         if (col.key === "recebido") {
           return `<td>${formatBRL(row.recebido)}</td>`;
         }
@@ -569,6 +609,8 @@ function renderMarketplacesTable(summaryRows) {
       if (col.key === "custo") return `<td>${formatBRL(totals.custo)}</td>`;
       if (col.key === "descontos") return `<td>${formatBRL(totals.descontos)}</td>`;
       if (col.key === "custosOp") return `<td>${formatBRL(totals.custosOp)}</td>`;
+      if (col.key === "juros") return `<td>${formatBRL(totals.juros)}</td>`;
+      if (col.key === "totalDescontos") return `<td>${formatBRL(totals.totalDescontos)}</td>`;
       if (col.key === "recebido") return `<td>${formatBRL(totals.recebido)}</td>`;
       if (col.key === "lucroBruto") return `<td>${formatBRL(totals.lucroBruto)}</td>`;
       if (col.key === "comissao") return `<td>${formatBRL(totals.comissao)}</td>`;
