@@ -3060,7 +3060,7 @@ function renderDetailOrdersTable(allOrders) {
         }
         case "pedido": {
           const dupBadge = o.duplicado === "X"
-            ? `<span class="return-badge return-badge-red" title="Pedido duplicado (aparece mais de uma vez)">❐</span>`
+            ? `<span class="return-badge return-badge-red" title="Pedido duplicado (aparece mais de uma vez)">❐</span><button type="button" data-delete-dup-order="${globalIdx}" style="border:none;background:transparent;cursor:pointer;font-size:13px;padding:0 2px;vertical-align:middle;opacity:0.85" title="Excluir esta cópia duplicada">🗑️</button>`
             : "";
           const retBadge = renderReturnBadgeHtml(state.returnsMap[o.pedido]);
           const epNote = state.noteData && state.noteData.envioProprioMap ? state.noteData.envioProprioMap[o.pedido] : null;
@@ -8737,5 +8737,57 @@ document.addEventListener("click", e => {
   if (e.target.closest("#btn-toggle-detail-review")) {
     state.detailOnlyReview = !state.detailOnlyReview;
     if (state.activePlatform) renderPlatformDetail();
+  }
+});
+
+
+// Excluir copia duplicada direto da tabela da plataforma (e sincronizar com Google Sheets)
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-delete-dup-order]");
+  if (!btn) return;
+  const idx = Number(btn.dataset.deleteDupOrder);
+  const order = state.processedOrders && state.processedOrders[idx];
+  if (!order) return;
+  if (!confirm(`Excluir esta cópia duplicada do pedido ${order.pedido}?`)) return;
+
+  const ped = order.pedido;
+  const rowIndex = order.rowIndex || 0;
+  state.processedOrders.splice(idx, 1);
+
+  // Atualiza flag de duplicado nas copias restantes do mesmo pedido
+  if (ped) {
+    const same = state.processedOrders.filter(o => o.pedido === ped);
+    if (same.length <= 1) {
+      same.forEach(o => { o.duplicado = ""; });
+    }
+  }
+
+  saveToLocalStorage();
+  renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+  renderOverviewPage();
+  if (state.activePlatform) renderPlatformDetail();
+
+  if (state.gasUrl) {
+    setSaveToast("saving", `Excluindo cópia duplicada de ${ped} na planilha...`, 40);
+    try {
+      const res = await fetch(state.gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "deleteOrder",
+          sheet: state.activeMonth || "Jan",
+          rowIndex,
+          pedido: ped || ""
+        })
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        setSaveToast("saved", `Cópia duplicada de ${ped} excluída na planilha!`);
+      } else {
+        setSaveToast("error", `Excluído localmente (reimplante o Apps Script para excluir no Sheets).`);
+      }
+    } catch (_) {
+      setSaveToast("error", `Excluído localmente (erro de rede ao excluir no Sheets).`);
+    }
   }
 });

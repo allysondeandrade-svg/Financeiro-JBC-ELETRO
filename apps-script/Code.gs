@@ -394,6 +394,44 @@ function getNoteData_(ss, targetMonth) {
   return { notes: notes, envioProprioMap: envioProprioMap };
 }
 
+function deleteOrderInSheet_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheetName = payload.sheet || DEFAULT_ORDERS_SHEET;
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) return { ok: false, error: "Aba não encontrada: " + sheetName };
+    const lastRow = sheet.getLastRow();
+    const targetPedido = String(payload.pedido || "").trim();
+    let rowIndex = Number(payload.rowIndex || 0);
+
+    // Valida se rowIndex bate com o pedido; se nao, procura a ultima ocorrencia do pedido
+    if (rowIndex >= 2 && rowIndex <= lastRow && targetPedido) {
+      const rowVals = sheet.getRange(rowIndex, 1, 1, sheet.getLastColumn()).getValues()[0];
+      const matches = rowVals.some(function (v) { return String(v || "").trim() === targetPedido; });
+      if (!matches) rowIndex = 0;
+    }
+    if ((!rowIndex || rowIndex < 2 || rowIndex > lastRow) && targetPedido) {
+      const allVals = sheet.getRange(2, 1, Math.max(0, lastRow - 1), sheet.getLastColumn()).getValues();
+      for (var i = allVals.length - 1; i >= 0; i--) {
+        if (allVals[i].some(function (v) { return String(v || "").trim() === targetPedido; })) {
+          rowIndex = i + 2;
+          break;
+        }
+      }
+    }
+    if (rowIndex >= 2 && rowIndex <= lastRow) {
+      sheet.deleteRow(rowIndex);
+      SpreadsheetApp.flush();
+      return { ok: true, deletedRow: rowIndex };
+    }
+    return { ok: false, error: "Linha não encontrada para exclusão" };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function updateOrderInSheet_(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -778,6 +816,13 @@ function doPost(e) {
   try {
     const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
     const payload = JSON.parse(raw);
+
+    if (payload.action === "deleteOrder") {
+      const result = deleteOrderInSheet_(payload);
+      return ContentService
+        .createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
 
     if (payload.action === "updateOrder") {
       const result = updateOrderInSheet_(payload);
