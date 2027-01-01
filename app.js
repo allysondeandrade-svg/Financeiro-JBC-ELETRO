@@ -8656,9 +8656,15 @@ document.addEventListener("click", e => {
 // Limpa automaticamente falsos positivos do selo "?" (Ver Depois): Shopee Acelera e linhas R$ 0,00 do Mercado Livre
 (function cleanReviewLaterFalsePositives() {
   const map = getReviewLaterMap();
+  const revMap = getReviewedOrdersMap();
   let changed = false;
   Object.entries(map).forEach(([ped, info]) => {
     if (!info) return;
+    if (revMap[ped]) {
+      delete map[ped];
+      changed = true;
+      return;
+    }
     const isMlZero = /mercado\s*livre/i.test(info.plataforma || "") && Number(info.newRec || 0) === 0 && Number(info.oldRec || 0) > 0;
     const acel = state.shopeeAceleraMap && state.shopeeAceleraMap[ped];
     const isAcelDiff = Boolean(acel && Math.abs((Number(info.newRec || 0) - Number(info.oldRec || 0)) - Number(acel.taxaServico || 0)) <= 0.05);
@@ -8701,6 +8707,12 @@ function markOrderReviewed(pedido) {
   try {
     localStorage.setItem("jbc_reviewed_orders_v1", JSON.stringify(map));
   } catch (_) {}
+  // Remove automaticamente o selo "?" (Ver Depois) ao revisar o pedido
+  const laterMap = getReviewLaterMap();
+  if (laterMap[pedido]) {
+    delete laterMap[pedido];
+    saveReviewLaterMap();
+  }
 }
 
 function orderHasReviewFlag(o, isPlatformSkuFn) {
