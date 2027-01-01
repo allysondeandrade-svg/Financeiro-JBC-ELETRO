@@ -5,7 +5,7 @@
 const DEFAULT_USERS = ["Allyson", "Jeremias", "Izabela", "Johnathan"];
 
 const DEFAULT_PLATFORMS = [
-  { name: "Facebook", user: "Allyson", bg: "#2f5597", color: "#ffffff" },
+  { name: "Facebook", user: "", bg: "#2f5597", color: "#ffffff" },
   { name: "Mercado Livre JBC", user: "Allyson", bg: "#fff200", color: "#111111" },
   { name: "Mercado Livre Jeremias", user: "Jeremias", bg: "#f2c94c", color: "#111111" },
   { name: "Mercado Livre Izabela", user: "Izabela", bg: "#f7dc6f", color: "#111111" },
@@ -8349,3 +8349,20 @@ document.addEventListener("click", e => {
   if (!card) return;
   openUserCommissionModal(card.dataset.userCommissionCard);
 });
+
+
+// Restaura plataforma Facebook sem responsavel especifico caso tenha sido excluida acidentalmente
+(function ensureFacebookPlatformRestored() {
+  if (!Array.isArray(state.platforms)) return;
+  const idx = state.platforms.findIndex(p => String(p.name || "").trim().toLowerCase() === "facebook");
+  if (idx === -1) {
+    state.platforms.unshift({ name: "Facebook", user: "", bg: "#2f5597", color: "#ffffff" });
+    saveToLocalStorage();
+    if (typeof refreshUI === "function") refreshUI();
+  } else if (!localStorage.getItem("jbc_fb_no_user_v1")) {
+    state.platforms[idx].user = "";
+    try { localStorage.setItem("jbc_fb_no_user_v1", "1"); } catch (_) {}
+    saveToLocalStorage();
+    if (typeof refreshUI === "function") refreshUI();
+  }
+})();
