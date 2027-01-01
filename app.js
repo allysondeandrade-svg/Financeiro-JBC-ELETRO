@@ -1466,8 +1466,13 @@ document.getElementById("btn-process").addEventListener("click", async () => {
               : (acel
                 ? (acel.recebidoOriginal !== undefined ? Number(acel.recebidoOriginal) : (Number(ex.recebido || 0) + Number(acel.taxaServico || 0)))
                 : Number(ex.recebido || 0)));
-          const newRec = Number(incomingRecByPed[r.pedido] || 0);
-          const isMlZeroNoise = /mercado\s*livre/i.test(ex.marketplace || r.platform || "") && newRec === 0 && compareBase > 0;
+          let newRec = Number(incomingRecByPed[r.pedido] || 0);
+          const platStr = ex.marketplace || r.platform || "";
+          if (/amazon/i.test(platStr) && state.salesMap && state.salesMap[r.pedido]) {
+            const oqLiq = Number(state.salesMap[r.pedido].liqMkt || 0);
+            if (oqLiq > 0) newRec = oqLiq;
+          }
+          const isMlZeroNoise = /mercado\s*livre/i.test(platStr) && newRec === 0 && compareBase > 0;
           if (!isMlZeroNoise && Math.abs(newRec - compareBase) > 0.01) {
             changedExisting.push({
               order: ex,
