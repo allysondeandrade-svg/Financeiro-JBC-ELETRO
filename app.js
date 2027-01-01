@@ -7935,37 +7935,52 @@ if (state.gasUrl && typeof loadOrdersFromGoogleSheet === "function") {
 }
 
 
-// Posiciona popovers da tabela em position:fixed para nunca cortar no topo/rodape (mesmo com 1 linha)
+// Popover flutuante unico no document.body: sempre colado na celula, sem barra de rolagem lateral e sem cortar com poucas linhas
+function getFloatingTablePopover() {
+  let el = document.getElementById("floating-table-popover");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "floating-table-popover";
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
 document.addEventListener("mouseover", e => {
   const wrap = e.target.closest(".recebido-cell-wrap");
   if (!wrap) return;
-  const pop = wrap.querySelector(".recebido-popover");
-  if (!pop) return;
-  pop.style.position = "fixed";
+  const srcPop = wrap.querySelector(".recebido-popover");
+  if (!srcPop) return;
+  const pop = getFloatingTablePopover();
+  pop.innerHTML = srcPop.innerHTML;
   pop.style.display = "block";
-  pop.style.zIndex = "9999";
-  pop.style.bottom = "auto";
   const rect = wrap.getBoundingClientRect();
   const popW = pop.offsetWidth || 250;
-  const popH = pop.offsetHeight || 180;
-  let left = rect.left;
+  const popH = pop.offsetHeight || 160;
+  let left = rect.left + (rect.width / 2) - (popW / 2);
+  if (left < 12) left = 12;
   if (left + popW > window.innerWidth - 12) {
     left = Math.max(12, window.innerWidth - popW - 12);
   }
   const spaceBelow = window.innerHeight - rect.bottom;
-  const top = (spaceBelow >= popH + 12 || rect.top < popH + 12)
+  const top = (spaceBelow >= popH + 10 || rect.top < popH + 10)
     ? Math.min(window.innerHeight - popH - 8, rect.bottom + 6)
     : Math.max(8, rect.top - popH - 6);
-  pop.style.left = `${left}px`;
-  pop.style.top = `${top}px`;
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
 });
 
 document.addEventListener("mouseout", e => {
   const wrap = e.target.closest(".recebido-cell-wrap");
   if (!wrap || wrap.contains(e.relatedTarget)) return;
-  const pop = wrap.querySelector(".recebido-popover");
+  const pop = document.getElementById("floating-table-popover");
   if (pop) pop.style.display = "none";
 });
+
+window.addEventListener("scroll", () => {
+  const pop = document.getElementById("floating-table-popover");
+  if (pop) pop.style.display = "none";
+}, true);
 
 
 // Visualizador leve de planilhas importadas no Checklist (usa dados ja em memoria)
