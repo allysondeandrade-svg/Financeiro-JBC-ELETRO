@@ -8269,15 +8269,15 @@ function renderValueDiffModalRows() {
 
   tbody.innerHTML = filtered.map(it => {
     const diff = it.newRec - it.oldRec;
-    const diffCls = diff < 0 ? "num-neg" : "num-pos";
+    const diffCls = diff < 0 ? "num-neg" : (diff > 0 ? "user-card-commission" : "");
     return `<tr>
       <td style="text-align:center"><input type="checkbox" data-val-diff-chk="${it.idx}" ${it.selected ? "checked" : ""} style="width:16px;height:16px;cursor:pointer;accent-color:#16a34a" /></td>
       <td><span class="pedido-cell"><code>${it.pedido}</code><button type="button" class="btn-copy-pedido" data-val-diff-copy="${it.pedido}" title="Copiar pedido" aria-label="Copiar pedido">${COPY_ICON_SVG}</button></span></td>
       <td>${it.plataforma}</td>
       <td><strong>${it.sku || "-"}</strong></td>
       <td style="text-align:right">${formatBRL(it.oldRec)}</td>
-      <td style="text-align:right;font-weight:700">${formatBRL(it.newRec)}</td>
-      <td style="text-align:right" class="${diffCls}"><strong>${diff >= 0 ? "+" : ""}${formatBRL(diff)}</strong></td>
+      <td style="text-align:right"><input type="text" class="inline-edit num-input" data-val-diff-edit="${it.idx}" value="${formatBRL(it.newRec)}" style="width:105px;text-align:right;font-weight:700" title="Clique para editar o valor antes de aceitar" /></td>
+      <td style="text-align:right;font-size:13.5px" class="${diffCls}"><strong>${diff >= 0 ? "+" : ""}${formatBRL(diff)}</strong></td>
       <td style="text-align:center;white-space:nowrap">
         <button type="button" class="btn btn-primary btn-sm" data-val-diff-accept="${it.idx}" style="padding:3px 7px;font-size:11.5px;background:#16a34a;border-color:#16a34a" title="Aceitar e atualizar este pedido">✓</button>
         <button type="button" class="btn btn-secondary btn-sm" data-val-diff-later="${it.idx}" style="padding:3px 7px;font-size:11.5px;background:#3b82f6;border-color:#3b82f6;color:#fff" title="Marcar como Ver Depois (coloca selo ? na plataforma)">?</button>
@@ -8404,6 +8404,17 @@ document.getElementById("btn-val-diff-apply")?.addEventListener("click", () => {
 });
 
 document.getElementById("val-diff-tbody")?.addEventListener("change", e => {
+  const editInp = e.target.closest("input[data-val-diff-edit]");
+  if (editInp) {
+    const idx = Number(editInp.dataset.valDiffEdit);
+    const it = _valDiffItems.find(x => x.idx === idx);
+    if (it) {
+      it.newRec = parseNumber(editInp.value);
+      editInp.value = formatBRL(it.newRec);
+      renderValueDiffModalRows();
+    }
+    return;
+  }
   const chk = e.target.closest("input[data-val-diff-chk]");
   if (!chk) return;
   const idx = Number(chk.dataset.valDiffChk);
