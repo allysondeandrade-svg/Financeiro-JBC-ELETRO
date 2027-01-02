@@ -8599,7 +8599,7 @@ function openUserCommissionModal(userName) {
     if (isGhostEmptyOrder(o)) return;
     const plat = o.marketplace || "";
     const isFb = plat.trim().toLowerCase() === "facebook";
-    const sellerNorm = String(normalizeSellerName(o.vendedor || o.situacao) || "").trim().toLowerCase();
+    const sellerNorm = String(o.vendedor || o.situacao || "").trim().toLowerCase();
     const isUserOrder = isFb ? (sellerNorm === uNorm) : platNames.has(plat);
     if (!isUserOrder) return;
 
