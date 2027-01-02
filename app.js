@@ -3540,6 +3540,7 @@ function renderOverviewPage() {
   Object.values(byUser).forEach(u => {
     u.comissaoFinal = u.comissao - (u.devAntDesc || 0);
   });
+  state._lastUserSummaryMap = byUser;
 
   const funkoByUser = {
     allyson: "funko-allyson.png?v=2",
@@ -8569,27 +8570,43 @@ function openUserCommissionModal(userName) {
   const userPlats = (state.platforms || []).filter(p => String(p.user || "").trim().toLowerCase() === uNorm);
   const platNames = new Set(userPlats.map(p => p.name));
 
+  // Usa exatamente o mesmo calculo da tela inicial de Marketplaces (buildSummaryFromOrders)
+  const summaryRows = buildSummaryFromOrders(state.processedOrders || []);
+  const summaryByName = {};
+  summaryRows.forEach(r => { summaryByName[r.name] = r; });
+
   const byPlat = {};
   userPlats.forEach(p => {
-    byPlat[p.name] = { plataforma: p.name, qtd: 0, fat: 0, lucro: 0, comissao: 0 };
+    if (String(p.name || "").trim().toLowerCase() === "facebook") return;
+    const s = summaryByName[p.name];
+    byPlat[p.name] = {
+      plataforma: p.name,
+      qtd: s ? Number(s.qtd || 0) : 0,
+      fat: s ? Number(s.faturamento || 0) : 0,
+      lucro: s ? Number(s.lucroLiq || 0) : 0,
+      comissao: s ? Number(s.comissao || 0) : 0
+    };
   });
 
+  // Pedidos do Facebook atribuídos a este vendedor + estatisticas de pedidos negativos/cancelados
   let totalOrders = 0;
   let negProfitCount = 0;
   let negProfitSum = 0;
   let canceledCount = 0;
+  let fbRow = null;
 
   (state.processedOrders || []).forEach(o => {
+    if (isGhostEmptyOrder(o)) return;
     const plat = o.marketplace || "";
-    const isUserOrder = platNames.has(plat) || String(o.vendedor || "").trim().toLowerCase() === uNorm;
+    const isFb = plat.trim().toLowerCase() === "facebook";
+    const sellerNorm = String(normalizeSellerName(o.vendedor || o.situacao) || "").trim().toLowerCase();
+    const isUserOrder = isFb ? (sellerNorm === uNorm) : platNames.has(plat);
     if (!isUserOrder) return;
-    const key = plat || "Outros";
-    if (!byPlat[key]) byPlat[key] = { plataforma: key, qtd: 0, fat: 0, lucro: 0, comissao: 0 };
+
     const unid = Number(o.unid || 0);
     const preco = Number(o.preco || 0);
     const rec = Number(o.recebido || 0);
     const lucroLiq = Number(o.lucroLiq || 0);
-    const com = Number(o.comissao || 0);
     const retInfo = state.returnsMap ? state.returnsMap[o.pedido] : null;
     const isCanc = rec <= 0 || (retInfo && /aprovada|autorizada|reembolso|devolucao/i.test(String(retInfo.status || "")));
 
@@ -8601,17 +8618,26 @@ function openUserCommissionModal(userName) {
       negProfitSum += lucroLiq;
     }
 
-    byPlat[key].qtd += unid;
-    byPlat[key].fat += preco;
-    byPlat[key].lucro += lucroLiq;
-    byPlat[key].comissao += com;
+    if (isFb) {
+      if (!fbRow) fbRow = { plataforma: "Facebook", qtd: 0, fat: 0, lucro: 0, comissao: 0 };
+      const comFb = Number(o.lucroBruto || 0) * 0.25;
+      const liqFb = Number(o.lucroBruto || 0) - comFb;
+      fbRow.qtd += unid;
+      fbRow.fat += preco;
+      fbRow.lucro += liqFb;
+      fbRow.comissao += comFb;
+    }
   });
+  if (fbRow) byPlat["Facebook"] = fbRow;
 
   const rows = Object.values(byPlat).sort((a, b) => b.comissao - a.comissao);
   const totQtd = rows.reduce((s, r) => s + r.qtd, 0);
   const totFat = rows.reduce((s, r) => s + r.fat, 0);
   const totLucro = rows.reduce((s, r) => s + r.lucro, 0);
-  const totCom = rows.reduce((s, r) => s + r.comissao, 0);
+  const totComPlats = rows.reduce((s, r) => s + r.comissao, 0);
+  const uSummary = state._lastUserSummaryMap && Object.values(state._lastUserSummaryMap).find(x => String(x.user || "").trim().toLowerCase() === uNorm);
+  const devAntDesc = uSummary ? Number(uSummary.devAntDesc || 0) : 0;
+  const comissaoFinal = totComPlats - devAntDesc;
   const avgMargin = totFat > 0 ? totLucro / totFat : 0;
   const ticketMedio = totalOrders > 0 ? totFat / totalOrders : 0;
 
@@ -8621,6 +8647,14 @@ function openUserCommissionModal(userName) {
   }
   if (searchEl) searchEl.value = "";
   theadEl.innerHTML = "<th style='text-align:left'>Plataforma</th><th style='text-align:left'>Pedidos</th><th style='text-align:left'>Fat.</th><th style='text-align:left'>Lucro Líq.</th><th style='text-align:left'>Comissão (25%)</th>";
+
+  const devAntRowHtml = devAntDesc > 0
+    ? `<tr>
+        <td colspan="4" style="text-align:left;color:#f87171"><strong>Desconto — Devoluções do Mês Anterior</strong></td>
+        <td style="text-align:left;font-size:14px;font-weight:700" class="num-neg">-${formatBRL(devAntDesc)}</td>
+      </tr>`
+    : "";
+
   tbodyEl.innerHTML = rows.length
     ? rows.map(r => `<tr>
         <td style="text-align:left"><strong>${r.plataforma}</strong></td>
@@ -8628,12 +8662,15 @@ function openUserCommissionModal(userName) {
         <td style="text-align:left">${formatBRL(r.fat)}</td>
         <td style="text-align:left" class="${r.lucro < 0 ? "num-neg" : ""}">${formatBRL(r.lucro)}</td>
         <td style="text-align:left;font-size:14px;font-weight:700" class="${r.comissao < 0 ? "num-neg" : "user-card-commission"}">${formatBRL(r.comissao)}</td>
-      </tr>`).join("") + `<tr class="exec-highlight">
-        <td style="text-align:left"><strong>TOTAL</strong></td>
+      </tr>`).join("") + `<tr style="border-top:1px solid #334155">
+        <td style="text-align:left"><strong>Subtotal Plataformas</strong></td>
         <td style="text-align:left"><strong>${totQtd}</strong></td>
         <td style="text-align:left"><strong>${formatBRL(totFat)}</strong></td>
         <td style="text-align:left" class="${totLucro < 0 ? "num-neg" : ""}"><strong>${formatBRL(totLucro)}</strong></td>
-        <td style="text-align:left;font-size:14px" class="${totCom < 0 ? "num-neg" : "user-card-commission"}"><strong>${formatBRL(totCom)}</strong></td>
+        <td style="text-align:left;font-size:14px" class="${totComPlats < 0 ? "num-neg" : "user-card-commission"}"><strong>${formatBRL(totComPlats)}</strong></td>
+      </tr>${devAntRowHtml}<tr class="exec-highlight">
+        <td colspan="4" style="text-align:left"><strong>TOTAL FINAL (Card)</strong></td>
+        <td style="text-align:left;font-size:15px" class="${comissaoFinal < 0 ? "num-neg" : "user-card-commission"}"><strong>${formatBRL(comissaoFinal)}</strong></td>
       </tr>`
     : `<tr><td colspan="5" class="empty-cell">Nenhuma plataforma vinculada a ${userName}.</td></tr>`;
 
