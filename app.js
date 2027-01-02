@@ -6130,12 +6130,25 @@ function computeGlobalRates(orders) {
   if (jurosTotal <= 0) jurosTotal = Number(execDesp.juros || 0);
   if (imposto <= 0) imposto = 8000;
 
-  const taxRate = fatEfetivado > 0 ? imposto / fatEfetivado : 0;
+  // Permite override manual editavel do Imposto do mes direto no Termometro
+  try {
+    const manualImpMap = JSON.parse(localStorage.getItem("jbc_manual_imposto_v1") || "{}") || {};
+    const mKey = state.activeMonth || "Dez26";
+    if (manualImpMap[mKey] !== undefined && manualImpMap[mKey] !== null && manualImpMap[mKey] !== "") {
+      imposto = Number(manualImpMap[mKey]);
+    }
+  } catch (_) {}
+
+  const IMPOSTO_RATEIO_TETO = 4000;
+  const impostoRateio = Math.min(Math.max(0, imposto), IMPOSTO_RATEIO_TETO);
+  const impostoExcedenteEmpresa = Math.max(0, imposto - IMPOSTO_RATEIO_TETO);
+
+  const taxRate = fatEfetivado > 0 ? impostoRateio / fatEfetivado : 0;
   const entregaLocalRate = cmvEntregaLocal > 0 ? entregaLocal / cmvEntregaLocal : 0;
   const retiradaFabricaRate = cmvTotal > 0 ? retiradaFabrica / cmvTotal : 0;
   const jurosRate = cmvTotal > 0 ? jurosTotal / cmvTotal : 0;
   const logisticsRate = entregaLocalRate + retiradaFabricaRate;
-  return { taxRate, logisticsRate, entregaLocalRate, retiradaFabricaRate, jurosRate, fatEfetivado, cmvTotal, imposto, entregaLocal, retiradaFabrica, jurosTotal };
+  return { taxRate, logisticsRate, entregaLocalRate, retiradaFabricaRate, jurosRate, fatEfetivado, cmvTotal, imposto, impostoRateio, impostoExcedenteEmpresa, entregaLocal, retiradaFabrica, jurosTotal };
 }
 
 function saveQtyDismissed() {
@@ -6912,9 +6925,9 @@ function renderPricingThermometer(orders) {
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px">
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px">
-        <div class="muted" style="font-size:11.5px">Imposto</div>
-        <div style="font-size:16px;font-weight:800">${formatBRL(imposto)}</div>
-        <div style="font-size:12px;font-weight:700;color:#475569">${pctOfFat(imposto)}</div>
+        <div class="muted" style="font-size:11.5px">Imposto (teto R$ 4.000 nos pedidos)</div>
+        <input type="text" id="input-thermometer-imposto" class="inline-edit num-input" value="${formatBRL(imposto)}" style="font-size:16px;font-weight:800;width:100%;padding:2px 4px;margin:2px 0;text-align:left" title="Clique para editar o imposto do mês (até R$ 4.000 rateado nos pedidos; excedente assumido pela empresa)" />
+        <div style="font-size:11.5px;font-weight:700;color:#475569">${pctOfFat(rates.impostoRateio)} nos pedidos${rates.impostoExcedenteEmpresa > 0 ? ` · <span class="num-neg">+${formatBRL(rates.impostoExcedenteEmpresa)} empresa</span>` : ""}</div>
       </div>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px">
         <div class="muted" style="font-size:11.5px">Entrega Local</div>
@@ -8877,3 +8890,21 @@ document.addEventListener("click", async e => {
     if (typeof refreshUI === "function") refreshUI();
   }
 })();
+
+
+// Edicao direta do Imposto no Termometro da Taxa de Precificacao
+document.addEventListener("change", e => {
+  const inp = e.target.closest("#input-thermometer-imposto");
+  if (!inp) return;
+  const val = Math.max(0, parseNumber(inp.value));
+  try {
+    const map = JSON.parse(localStorage.getItem("jbc_manual_imposto_v1") || "{}") || {};
+    map[state.activeMonth || "Dez26"] = val;
+    localStorage.setItem("jbc_manual_imposto_v1", JSON.stringify(map));
+  } catch (_) {}
+  inp.value = formatBRL(val);
+  renderMarketplacesTable(buildSummaryFromOrders(state.processedOrders));
+  renderOverviewPage();
+  if (state.activePlatform) renderPlatformDetail();
+  setSaveToast("saved", `Imposto atualizado para ${formatBRL(val)} (rateio até R$ 4.000,00 nos pedidos).`);
+});
